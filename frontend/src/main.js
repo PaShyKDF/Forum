@@ -2462,8 +2462,14 @@ async function render() {
         };
       }
     } else if (forumMatch) {
+      const forum = await forumApi.getForum(forumMatch[1]);
+      // ?list=1 (breadcrumb) — показать список, чтобы можно было создать ещё тему
+      if (forum.topicList.length === 1 && !query.has('list')) {
+        location.replace(`#/topic/${forum.topicList[0].id}`);
+        return;
+      }
       page = forumTemplate(
-        await forumApi.getForum(forumMatch[1]),
+        forum,
         {
           isAuthenticated: Boolean(currentUser),
           isAdmin: Boolean(currentUser?.is_admin),

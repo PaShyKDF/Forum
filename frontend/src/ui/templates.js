@@ -678,7 +678,7 @@ export const topicTemplate = (
     ? `#/section/${topic.sectionId}`
     : '#/';
   const categoryHref = topic.categoryId
-    ? `#/forum/${topic.categoryId}`
+    ? `#/forum/${topic.categoryId}?list=1`
     : '#/active';
   const pageData = topic.posts || {
     items: [],
