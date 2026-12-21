@@ -92,3 +92,6 @@ backend/src/forum/infrastructure/database/migrations/versions/*
 
 # unlazy gate ledgers (local)
 .unlazy/
+
+# Граф кода graphify — локальный, пересобирается командой graphify update .
+graphify-out/
