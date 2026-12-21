@@ -89,3 +89,6 @@ Thumbs.db
 # Alembic: ревизии живут в Docker volume, не в git
 backend/src/forum/infrastructure/database/migrations/versions/*
 !backend/src/forum/infrastructure/database/migrations/versions/.gitkeep
+
+# unlazy gate ledgers (local)
+.unlazy/
