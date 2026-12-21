@@ -18,6 +18,9 @@ import {
   publicProfileTemplate,
   registrationDeniedTemplate,
   repliesBlockTemplate,
+  postLinkHash,
+  repliesToggleInner,
+  repliesToggleLabel,
   rulesTemplate,
   sectionTemplate,
   supportTemplate,
@@ -438,14 +441,50 @@ function quoteFromPostEl(postEl) {
   };
 }
 
+// Меняет только подпись «N ответов», стопка аватаров в кнопке остаётся.
+function setRepliesToggle(toggle, count, expanded) {
+  const label = toggle.querySelector('[data-toggle-label]');
+  if (label) {
+    label.textContent = repliesToggleLabel(count, expanded);
+  } else {
+    toggle.innerHTML = repliesToggleInner([], count, expanded);
+  }
+  toggle.dataset.expanded = expanded ? '1' : '0';
+  toggle.setAttribute('aria-expanded', String(expanded));
+}
+
+let topicStickyObserver = null;
+
+// Липкая шапка темы: видна, когда заголовок темы ушёл за верх экрана.
+function setupTopicSticky() {
+  topicStickyObserver?.disconnect();
+  topicStickyObserver = null;
+  const head = document.querySelector('[data-topic-head]');
+  const bar = document.querySelector('[data-topic-sticky]');
+  if (!head || !bar || !('IntersectionObserver' in window)) {
+    return;
+  }
+  topicStickyObserver = new IntersectionObserver(([entry]) => {
+    bar.hidden =
+      entry.isIntersecting || entry.boundingClientRect.top > 0;
+  }, { rootMargin: '-80px 0px 0px 0px' }); // высота шапки сайта
+
+  topicStickyObserver.observe(head);
+}
+
 function setComposeVisible(visible) {
   const form = document.querySelector('[data-compose-root]');
   if (!form) {
     return;
   }
   form.classList.toggle('is-open', visible);
+  const pill = document.querySelector('[data-compose-pill]');
+  if (pill) {
+    pill.hidden = visible;
+  }
   if (visible) {
-    findEditorSurface(form)?.focus();
+    form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    findEditorSurface(form)?.focus({ preventScroll: true });
   } else {
     clearEditor(findEditorSurface(form));
     hideRichToolbar();
@@ -499,7 +538,9 @@ function renderRoots(pageData) {
   topicState.posts = pageData;
   roots.innerHTML =
     pageData.items
-      .map((post) => postCardTemplate(post))
+      .map((post) => postCardTemplate(post, {
+        topicAuthorUid: topicState.authorUid,
+      }))
       .join('') ||
     '<p class="replies__empty">Пока нет сообщений. Будьте первым!</p>';
   initRichTextEditor(roots);
@@ -522,11 +563,22 @@ async function loadTopicPage(topicId, page = 1) {
     isClosed: topic.isClosed,
     canManage: Boolean(topic.canManage),
     canEditTitle: Boolean(topic.canEditTitle),
+    authorUid: topic.authorUid,
     posts: topic.posts,
     repliesCache: new Map(),
   };
   return topicTemplate(topic, {
     isAuthenticated: Boolean(currentUser),
+    viewer: currentUser
+      ? {
+          uid: currentUser.uid,
+          initials: currentUser.initials,
+          avatarUrl:
+            currentUser.has_avatar && currentUser.avatar_url
+              ? currentUser.avatar_url
+              : null,
+        }
+      : null,
   });
 }
 
@@ -545,6 +597,34 @@ function scrollToPostElement(postId) {
     1200,
   );
   return true;
+}
+
+async function copyPostLink(postEl, button) {
+  const parentEl = postEl.dataset.isRoot === '1'
+    ? null
+    : postEl.parentElement?.closest('[data-post-id][data-is-root="1"]');
+  const parentId = parentEl ? Number(parentEl.dataset.postId) : null;
+  const hash = postLinkHash({
+    topicId: topicState.id,
+    postId: Number(postEl.dataset.postId),
+    page: topicState.posts?.page || 1,
+    parentId,
+    repliesPage: topicState.repliesCache.get(parentId)?.page || 1,
+  });
+  const url = `${location.origin}${location.pathname}${hash}`;
+  try {
+    // Clipboard API есть только на https и localhost.
+    await navigator.clipboard.writeText(url);
+  } catch {
+    window.prompt('Скопируйте ссылку на сообщение', url);
+    return;
+  }
+  button.classList.add('is-done');
+  button.title = 'Ссылка скопирована';
+  setTimeout(() => {
+    button.classList.remove('is-done');
+    button.title = 'Скопировать ссылку на сообщение';
+  }, 1500);
 }
 
 async function focusPostFromJump(jump) {
@@ -639,7 +719,7 @@ async function loadReplies(postEl, page = 1) {
     container.innerHTML = repliesBlockTemplate(
       postId,
       pageData,
-      { depth: depth + 1 },
+      { depth: depth + 1, topicAuthorUid: topicState?.authorUid },
     );
     initRichTextEditor(container);
     prepareSpoilers(container);
@@ -647,13 +727,48 @@ async function loadReplies(postEl, page = 1) {
       '[data-action="toggle-replies"]',
     );
     if (toggle) {
-      toggle.textContent = `Скрыть ответы (${pageData.total})`;
-      toggle.dataset.expanded = '1';
+      setRepliesToggle(toggle, pageData.total, true);
     }
     postEl.dataset.repliesCount = String(pageData.total);
+    return pageData;
   } catch (error) {
     container.innerHTML = `<p class="compose__error">${error.message}</p>`;
+    return null;
   }
+}
+
+const lastPageOf = (total, pageSize) =>
+  Math.max(1, Math.ceil(total / (pageSize || 20)));
+
+// Новое сообщение — в конце ленты: открываем последнюю страницу и показываем его.
+async function showNewRoot(postId) {
+  const known = topicState.posts;
+  let page = lastPageOf((known?.total || 0) + 1, known?.pageSize);
+  let pageData = await forumApi.getTopicPosts(topicState.id, { page });
+  // Пока писали, могли добавиться чужие сообщения — тогда оно ещё дальше.
+  if (!pageData.items.some((p) => p.id === postId) && pageData.totalPages > page) {
+    page = pageData.totalPages;
+    pageData = await forumApi.getTopicPosts(topicState.id, { page });
+  }
+  renderRoots(pageData);
+  if (!scrollToPostElement(postId)) {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+}
+
+async function showNewReply(parentEl, postId) {
+  const parentId = Number(parentEl.dataset.postId);
+  const count = Number(parentEl.dataset.repliesCount || 0);
+  const pageSize = topicState?.repliesCache.get(parentId)?.pageSize;
+  const pageData = await loadReplies(parentEl, lastPageOf(count, pageSize));
+  if (
+    pageData
+    && !pageData.items.some((p) => p.id === postId)
+    && pageData.totalPages > pageData.page
+  ) {
+    await loadReplies(parentEl, pageData.totalPages);
+  }
+  scrollToPostElement(postId);
 }
 
 function collapseReplies(postEl) {
@@ -667,9 +782,8 @@ function collapseReplies(postEl) {
   );
   const count = Number(postEl.dataset.repliesCount || 0);
   if (toggle) {
-    toggle.dataset.expanded = '0';
     if (count > 0) {
-      toggle.textContent = `Ответы (${count})`;
+      setRepliesToggle(toggle, count, false);
     } else {
       toggle.remove();
     }
@@ -695,6 +809,8 @@ async function handleTopicClick(event) {
 
   const actionBtn = event.target.closest('[data-action]');
   const pageAction = event.target.closest('[data-page-action]');
+  // Выбор пункта в меню «⋯» закрывает меню.
+  actionBtn?.closest('details.topic-menu')?.removeAttribute('open');
 
   if (
     actionBtn?.dataset.action === 'toggle-topic-visibility'
@@ -869,6 +985,12 @@ async function handleTopicClick(event) {
       if (crumb) {
         crumb.textContent = updated.title;
       }
+      const sticky = document.querySelector(
+        '[data-topic-title-sticky]',
+      );
+      if (sticky) {
+        sticky.textContent = updated.title;
+      }
       if (form) {
         form.hidden = true;
         topicPage.classList.remove('is-editing-title');
@@ -896,6 +1018,11 @@ async function handleTopicClick(event) {
       actionBtn.closest('[data-reply-form]') ||
       actionBtn.closest('[data-edit-form]');
     renderQuotePreview(form, null);
+    return;
+  }
+
+  if (action === 'copy-post-link' && postEl) {
+    void copyPostLink(postEl, actionBtn);
     return;
   }
 
@@ -1021,7 +1148,7 @@ async function handleTopicClick(event) {
       : null;
     actionBtn.disabled = true;
     try {
-      await forumApi.createReply(
+      const created = await forumApi.createReply(
         Number(postEl.dataset.postId),
         body,
         quotedPostId,
@@ -1039,11 +1166,12 @@ async function handleTopicClick(event) {
         const actions = postEl.querySelector('.post__actions');
         toggle = document.createElement('button');
         toggle.type = 'button';
-        toggle.className = 'quote-button replies-toggle';
+        toggle.className = 'replies-toggle';
         toggle.dataset.action = 'toggle-replies';
-        actions?.appendChild(toggle);
+        toggle.innerHTML = repliesToggleInner([], count);
+        actions?.prepend(toggle);
       }
-      await loadReplies(postEl, 1);
+      await showNewReply(postEl, created.id);
     } catch (error) {
       showError(form, error.message);
     } finally {
@@ -1887,7 +2015,7 @@ async function handleTopicSubmit(event) {
     submitBtn.disabled = true;
   }
   try {
-    await forumApi.createTopicPost(
+    const created = await forumApi.createTopicPost(
       topicState.id,
       body,
       quotedPostId,
@@ -1897,7 +2025,7 @@ async function handleTopicSubmit(event) {
     renderQuotePreview(form, null);
     showError(form, '');
     setComposeVisible(false);
-    await changeRootsPage(1);
+    await showNewRoot(created.id);
   } catch (error) {
     showError(form, error.message);
   } finally {
@@ -2499,6 +2627,7 @@ async function render() {
     app.innerHTML = page;
     initRichTextEditor(app);
     prepareSpoilers(app);
+    setupTopicSticky();
     if (chatMatch) {
       const container = document.querySelector(
         '[data-chat-messages]',
@@ -2763,6 +2892,23 @@ window.addEventListener('popstate', () => {
   historyNavigation = true;
 });
 window.addEventListener('hashchange', render);
+
+// Меню «⋯» темы закрывается кликом снаружи и клавишей Esc.
+function closeTopicMenus(except = null) {
+  document.querySelectorAll('details.topic-menu[open]').forEach((menu) => {
+    if (menu !== except) {
+      menu.removeAttribute('open');
+    }
+  });
+}
+document.addEventListener('click', (event) => {
+  closeTopicMenus(event.target.closest?.('details.topic-menu'));
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    closeTopicMenus();
+  }
+});
 
 void (async () => {
   applyLoginNotice();

@@ -3,7 +3,6 @@ import {
   richEditorMarkup,
 } from './rich-text.js';
 
-const icon = '<span class="forum-icon" aria-hidden="true">◌</span>';
 const format = (number) => new Intl.NumberFormat('ru-RU').format(number);
 const LIST_DESCRIPTION_MAX_LENGTH = 235;
 
@@ -26,10 +25,8 @@ const truncateDescription = (value, maxLength = LIST_DESCRIPTION_MAX_LENGTH) => 
 const userProfileHref = (uid) =>
   uid ? `#/users/${escapeHtml(uid)}` : '';
 
-const formatProfileDate = (value) => {
-  if (!value) {
-    return '—';
-  }
+// Naive datetime из API — UTC без суффикса зоны.
+const parseApiDate = (value) => {
   let raw = String(value);
   const hasZone = /[zZ]|[+-]\d{2}:?\d{2}$/.test(raw);
   if (
@@ -39,7 +36,171 @@ const formatProfileDate = (value) => {
     raw = `${raw.replace(' ', 'T')}Z`;
   }
   const date = new Date(raw);
-  if (Number.isNaN(date.getTime())) {
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
+const timeAgo = (value) => {
+  const date = value ? parseApiDate(value) : null;
+  if (!date) {
+    return '';
+  }
+  const minutes = Math.floor((Date.now() - date.getTime()) / 60000);
+  if (minutes < 1) {
+    return 'только что';
+  }
+  if (minutes < 60) {
+    return `${minutes} мин назад`;
+  }
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) {
+    return `${hours} ч назад`;
+  }
+  const days = Math.floor(hours / 24);
+  if (days === 1) {
+    return 'вчера';
+  }
+  if (days < 7) {
+    return `${days} дн. назад`;
+  }
+  return new Intl.DateTimeFormat('ru-RU', {
+    day: 'numeric',
+    month: 'short',
+    ...(days > 300 ? { year: 'numeric' } : {}),
+    timeZone: 'Europe/Moscow',
+  }).format(date);
+};
+
+const svgIcon = (body) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+
+const MARK_ICONS = {
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  bubble: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  eyeOff: '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3.2 3.9M6.6 6.6C3.9 8.4 2 12 2 12s4 7 10 7c1.9 0 3.6-.6 5-1.5"/>',
+  pin: '<path d="M12 17v5M8 3h8l-1 6 3 4H6l3-4z"/>',
+};
+
+const POST_ICONS = {
+  reply: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 6 6v5"/>',
+  quote: '<path d="M10 11H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v6a5 5 0 0 1-4 5"/><path d="M19 11h-4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v6a5 5 0 0 1-4 5"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+};
+
+// Стабильный оттенок по uid: один человек — один цвет во всех списках и ветках.
+export const avatarHue = (uid) => {
+  let hash = 0;
+  for (const ch of String(uid ?? '')) {
+    hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
+  }
+  return hash % 360;
+};
+
+const avatarTint = (uid) => (uid ? ` avatar--tint" style="--avatar-h:${avatarHue(uid)}` : '');
+
+// Аватар человека: картинка как есть, инициалы — в цвете по uid.
+const personAvatar = ({ uid, initials, avatarUrl }, extraClass = '') =>
+  avatarUrl
+    ? `<img class="avatar avatar--image${extraClass}" src="${escapeHtml(avatarUrl)}" alt="">`
+    : `<span class="avatar${extraClass}${avatarTint(uid)}">${escapeHtml(initials || '?')}</span>`;
+
+// Русское склонение: plural(5, ['ответ', 'ответа', 'ответов']) → 'ответов'.
+export const plural = (count, [one, few, many]) => {
+  const n10 = count % 10;
+  const n100 = count % 100;
+  if (n10 === 1 && n100 !== 11) {
+    return one;
+  }
+  if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) {
+    return few;
+  }
+  return many;
+};
+
+const repliesWord = (count) => plural(count, ['ответ', 'ответа', 'ответов']);
+
+export const repliesToggleLabel = (count, expanded = false) =>
+  `${expanded ? 'Скрыть ' : ''}${count} ${repliesWord(count)}`;
+
+const CHEVRON = '<path d="m6 9 6 6 6-6"/>';
+
+// Содержимое кнопки «N ответов»: стопка аватаров, подпись (её меняет main.js), стрелка.
+export const repliesToggleInner = (authors, count, expanded = false) => {
+  const stack = (authors || []).slice(0, 3)
+    .map((a) => personAvatar(a, ' avatar--mini'))
+    .join('');
+  return `${stack ? `<span class="avatar-stack" aria-hidden="true">${stack}</span>` : ''}<span data-toggle-label>${repliesToggleLabel(count, expanded)}</span><span class="replies-toggle__chevron">${svgIcon(CHEVRON)}</span>`;
+};
+
+const postAction = (action, icon, label) =>
+  `<button type="button" class="post-action" data-action="${action}" aria-label="${label}" title="${label}">${svgIcon(POST_ICONS[icon])}</button>`;
+
+// Адрес, по которому main.js откроет тему на нужной странице и прокрутит к сообщению.
+export const postLinkHash = ({ topicId, postId, page = 1, parentId = null, repliesPage = 1 }) => {
+  const params = new URLSearchParams({ post: String(postId) });
+  if (page > 1) {
+    params.set('page', String(page));
+  }
+  if (parentId) {
+    params.set('parent', String(parentId));
+    if (repliesPage > 1) {
+      params.set('rpage', String(repliesPage));
+    }
+  }
+  return `#/topic/${topicId}?${params.toString()}`;
+};
+
+// Порядок = приоритет: на метке показывается только первое состояние.
+const MARK_BADGES = [
+  ['isClosed', 'lock', 'закрыта, только чтение'],
+  ['isRestricted', 'eyeOff', 'скрыта, видят только допущенные'],
+  ['isPinned', 'pin', 'закреплена'],
+];
+
+const ACTIVITY_LEVELS = new Set(['fresh', 'warm', 'quiet']);
+
+// Метка строки: форма — что это, цвет — активность, значок в углу — особое состояние.
+// Уровень активности считает бэкенд по порогам FORUM_ACTIVITY_*_DAYS из .env.
+function markIcon(item) {
+  const asTopic = item.isTopic || (item.isCategory && item.topics === 1);
+  const createdAt = item.lastPost?.createdAt;
+  const created = createdAt ? parseApiDate(createdAt) : null;
+  const activity = ACTIVITY_LEVELS.has(item.lastPost?.activity)
+    ? item.lastPost.activity
+    : 'quiet';
+  const badge = MARK_BADGES.find(([flag]) => item[flag]);
+  let kind = 'Раздел';
+  if (item.isTopic) {
+    kind = 'Тема';
+  } else if (item.isCategory) {
+    kind = asTopic ? 'Категория с одной темой' : 'Категория';
+  }
+  const label = escapeHtml([
+    kind,
+    badge?.[2],
+    created ? `активность: ${timeAgo(createdAt)}` : 'сообщений пока нет',
+  ].filter(Boolean).join(' · '));
+  const badgeHtml = badge
+    ? `<span class="forum-icon__badge">${svgIcon(MARK_ICONS[badge[1]])}</span>`
+    : '';
+  return `<span class="forum-icon forum-icon--${activity}" role="img" title="${label}" aria-label="${label}">${svgIcon(MARK_ICONS[asTopic ? 'bubble' : 'folder'])}${badgeHtml}</span>`;
+}
+
+const initialsOf = (name) =>
+  String(name ?? '')
+    .split(/\s+/)
+    .filter((word) => /^[\p{L}\p{N}]/u.test(word))
+    .slice(0, 2)
+    .map((word) => word[0].toUpperCase())
+    .join('') || '?';
+
+const formatProfileDate = (value) => {
+  if (!value) {
+    return '—';
+  }
+  const date = parseApiDate(value);
+  if (!date) {
     return String(value);
   }
   return new Intl.DateTimeFormat('ru-RU', {
@@ -68,8 +229,13 @@ function topicRow(item) {
     ? `<a class="user-link" href="${userProfileHref(authorUid)}">${authorName}</a>`
     : `<b>${authorName}</b>`;
   const description = truncateDescription(item.description || '');
+  const absoluteTime = escapeHtml(item.lastPost?.time || '');
+  const ago = timeAgo(item.lastPost?.createdAt);
+  const timeHtml = ago
+    ? `<time datetime="${escapeHtml(item.lastPost.createdAt)}" title="${absoluteTime}">${ago}</time>`
+    : absoluteTime;
   return `<article class="topic-row">
-    <div class="topic-row__info">${icon}<div>
+    <div class="topic-row__info">${markIcon(item)}<div>
       <a class="topic-row__title" href="${href}">${escapeHtml(item.title)}</a>
       ${
         description
@@ -79,7 +245,12 @@ function topicRow(item) {
     </div></div>
     ${
       showStats
-        ? `<dl class="topic-row__stat"><dt>Темы</dt><dd>${format(item.topics)}</dd></dl>
+        ? `<dl class="topic-row__stat">${
+          // Категория с одной темой открывается сразу темой — показываем её просмотры.
+          item.isCategory && item.topics === 1
+            ? `<dt>Просмотры</dt><dd>${format(item.views ?? 0)}</dd>`
+            : `<dt>Темы</dt><dd>${format(item.topics)}</dd>`
+        }</dl>
     <dl class="topic-row__stat"><dt>Сообщения</dt><dd>${format(item.posts)}</dd></dl>
     ${
       item.isTopic
@@ -87,9 +258,12 @@ function topicRow(item) {
         : ''
     }
     <div class="last-post">
-      <span>Последнее сообщение</span>
-      <a href="${lastPostHref}">${escapeHtml(item.lastPost?.title || '—')}</a>
-      <p>${escapeHtml(item.lastPost?.time || '')} · ${authorHtml}</p>
+      <span class="topic-row__avatar${avatarTint(item.lastPost?.authorUid)}" aria-hidden="true">${escapeHtml(initialsOf(item.lastPost?.author))}</span>
+      <div class="last-post__text">
+        <span class="sr-only">Последнее сообщение:</span>
+        <a href="${lastPostHref}">${escapeHtml(item.lastPost?.title || '—')}</a>
+        <p>${authorHtml}${timeHtml ? ` · ${timeHtml}` : ''}</p>
+      </div>
     </div>`
         : '<div class="topic-row__spacer"></div>'
     }
@@ -370,9 +544,6 @@ function categorySectionBlock(section, { isAdmin = false } = {}) {
           ${editIcon}
         </span>
       </h2>
-      <span class="category-heading__topics">Темы</span>
-      <span class="category-heading__posts">Сообщения</span>
-      <span>Последнее сообщение</span>
     </div>
     ${editForm}
     ${adminTools}
@@ -417,12 +588,10 @@ export const paginationTemplate = (
   </nav>`;
 };
 
-export const postCardTemplate = (post, { depth = 0 } = {}) => {
+export const postCardTemplate = (post, { depth = 0, topicAuthorUid = null } = {}) => {
   const isRoot = depth === 0;
-  const repliesLabel =
-    post.repliesCount > 0
-      ? `Ответы (${post.repliesCount})`
-      : null;
+  const isTopicAuthor = Boolean(topicAuthorUid) && post.authorUid === topicAuthorUid;
+  const isStarter = isRoot && post.isTopicStarter;
   const profileHref = userProfileHref(post.authorUid);
   const quoteAuthor = escapeHtml(post.quotedPost?.author || '');
   const quoteAuthorHtml = post.quotedPost?.authorUid
@@ -434,45 +603,43 @@ export const postCardTemplate = (post, { depth = 0 } = {}) => {
         <a class="post-quote__text" href="${escapeHtml(post.quotedPost.jumpTarget)}" data-action="jump-quote" data-quote-id="${post.quotedPost.id}">${escapeHtml(post.quotedPost.bodySnippet)}</a>
       </div>`
     : '';
-  const avatarInner = post.avatarUrl
-    ? `<img class="avatar avatar--image" src="${escapeHtml(post.avatarUrl)}" alt="">`
-    : `<span class="avatar">${escapeHtml(post.initials)}</span>`;
+  const avatarInner = personAvatar({
+    uid: post.authorUid,
+    initials: post.initials,
+    avatarUrl: post.avatarUrl,
+  });
   const avatarHtml = profileHref
     ? `<a class="user-link user-link--avatar" href="${profileHref}" title="Профиль">${avatarInner}</a>`
     : avatarInner;
   const authorHtml = profileHref
-    ? `<a class="user-link" href="${profileHref}"><b>${escapeHtml(post.author)}</b></a>`
-    : `<b>${escapeHtml(post.author)}</b>`;
-  return `<article class="post" id="post-${post.id}" data-post-id="${post.id}" data-depth="${depth}" data-is-root="${isRoot ? '1' : '0'}" data-replies-count="${post.repliesCount}" data-quoted-id="${post.quotedPost?.id || ''}" data-author-uid="${escapeHtml(post.authorUid || '')}">
-    <aside>
-      ${avatarHtml}
-      ${authorHtml}
-      <small>Участник</small>
-    </aside>
+    ? `<a class="user-link post__author" href="${profileHref}"><b>${escapeHtml(post.author)}</b></a>`
+    : `<b class="post__author">${escapeHtml(post.author)}</b>`;
+  const ago = timeAgo(post.createdAt);
+  const timeHtml = ago
+    ? `<time class="post__time" datetime="${escapeHtml(post.createdAt)}" title="${escapeHtml(post.date)}">${ago}</time>`
+    : `<span class="post__time">${escapeHtml(post.date)}</span>`;
+  return `<article class="post${isStarter ? ' post--starter' : ''}" id="post-${post.id}" data-post-id="${post.id}" data-depth="${depth}" data-is-root="${isRoot ? '1' : '0'}" data-replies-count="${post.repliesCount}" data-quoted-id="${post.quotedPost?.id || ''}" data-author-uid="${escapeHtml(post.authorUid || '')}">
+    <div class="post__avatar">${avatarHtml}</div>
     <div class="post__body">
       <div class="post__meta">
-        <span>${escapeHtml(post.date)}</span>
-        <a href="#post-${post.id}">#${post.id}</a>
+        ${authorHtml}
+        ${isTopicAuthor ? '<span class="post__badge">Автор темы</span>' : ''}
+        ${timeHtml}
       </div>
       ${quoteBlock}
       <div class="post__text" data-post-text>${renderFormattedBody(post.body)}</div>
       <div class="post__actions">
         ${
-          isRoot
-            ? '<button type="button" class="quote-button" data-action="reply-to">Ответить</button>'
+          isRoot && post.repliesCount > 0
+            ? `<button type="button" class="replies-toggle" data-action="toggle-replies" aria-expanded="false">${repliesToggleInner(post.replyAuthors, post.repliesCount)}</button>`
             : ''
         }
-        <button type="button" class="quote-button" data-action="quote-post">Цитировать</button>
-        ${
-          post.canEdit
-            ? '<button type="button" class="quote-button" data-action="edit-post">Редактировать</button>'
-            : ''
-        }
-        ${
-          isRoot && repliesLabel
-            ? `<button type="button" class="quote-button replies-toggle" data-action="toggle-replies">${repliesLabel}</button>`
-            : ''
-        }
+        <span class="post__tools">
+          ${post.canEdit ? postAction('edit-post', 'edit', 'Редактировать') : ''}
+          ${postAction('copy-post-link', 'link', 'Скопировать ссылку на сообщение')}
+          ${postAction('quote-post', 'quote', 'Цитировать')}
+          ${isRoot ? postAction('reply-to', 'reply', 'Ответить') : ''}
+        </span>
       </div>
       ${
         isRoot
@@ -517,16 +684,12 @@ export const postCardTemplate = (post, { depth = 0 } = {}) => {
 export const repliesBlockTemplate = (
   parentId,
   pageData,
-  { depth = 1 } = {},
+  { depth = 1, topicAuthorUid = null } = {},
 ) => {
   const postsHtml = pageData.items
-    .map((post) => postCardTemplate(post, { depth }))
+    .map((post) => postCardTemplate(post, { depth, topicAuthorUid }))
     .join('');
   return `
-    <div class="replies__toolbar replies__toolbar--top">
-      <button type="button" class="button button--soft" data-action="collapse-replies" data-parent-id="${parentId}">Свернуть ответы</button>
-      <span class="replies__count">${format(pageData.total)} ответов</span>
-    </div>
     <div class="replies__list">${postsHtml || '<p class="replies__empty">Пока нет ответов</p>'}</div>
     ${paginationTemplate({
       page: pageData.page,
@@ -534,9 +697,9 @@ export const repliesBlockTemplate = (
       total: pageData.total,
       prefix: `replies-${parentId}`,
     })}
-    <div class="replies__toolbar replies__toolbar--bottom">
-      <button type="button" class="button button--soft" data-action="collapse-replies" data-parent-id="${parentId}">Свернуть ответы</button>
-    </div>
+    <button type="button" class="replies__collapse" data-action="collapse-replies" data-parent-id="${parentId}">
+      <span class="replies__collapse-icon">${svgIcon('<path d="m18 15-6-6-6 6"/>')}</span>${repliesToggleLabel(pageData.total, true)}
+    </button>
   `;
 };
 
@@ -612,9 +775,6 @@ export const sectionTemplate = (
             ${editIcon}
           </span>
         </h1>
-        <span class="category-heading__topics">Темы</span>
-        <span class="category-heading__posts">Сообщения</span>
-        <span>Последнее сообщение</span>
       </div>
       ${editForm}
       ${adminTools}
@@ -670,9 +830,42 @@ const restrictedBadge = (isRestricted) =>
     ? '<span class="acl-badge" title="Скрыто">Скрыто</span>'
     : '';
 
+const ARROW_DOWN_ICON = '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>';
+const MORE_ICON = '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>';
+
+// Строка под названием темы: автор · когда создана · сообщений · просмотров.
+const topicMeta = (topic) => {
+  const parts = [];
+  if (topic.author) {
+    const href = userProfileHref(topic.author.uid);
+    const name = escapeHtml(topic.author.name);
+    parts.push(`<span class="topic-meta__author">${personAvatar(topic.author, ' avatar--mini')}${
+      href ? `<a class="user-link" href="${href}">${name}</a>` : name
+    }</span>`);
+  }
+  const ago = timeAgo(topic.createdAt);
+  if (ago) {
+    const exact = new Intl.DateTimeFormat('ru-RU', {
+      dateStyle: 'long',
+      timeStyle: 'short',
+      timeZone: 'Europe/Moscow',
+    }).format(parseApiDate(topic.createdAt));
+    parts.push(`<time datetime="${escapeHtml(topic.createdAt)}" title="${exact}">${ago}</time>`);
+  }
+  if (Number.isFinite(topic.postsCount) && topic.postsCount > 0) {
+    parts.push(`${format(topic.postsCount)} ${plural(topic.postsCount, ['сообщение', 'сообщения', 'сообщений'])}`);
+  }
+  if (Number.isFinite(topic.views) && topic.views > 0) {
+    parts.push(`${format(topic.views)} ${plural(topic.views, ['просмотр', 'просмотра', 'просмотров'])}`);
+  }
+  return parts.length
+    ? `<p class="topic-meta">${parts.join('<span class="topic-meta__dot" aria-hidden="true">·</span>')}</p>`
+    : '';
+};
+
 export const topicTemplate = (
   topic,
-  { isAuthenticated = false } = {},
+  { isAuthenticated = false, viewer = null } = {},
 ) => {
   const sectionHref = topic.sectionId
     ? `#/section/${topic.sectionId}`
@@ -737,9 +930,19 @@ export const topicTemplate = (
         data-closed="${topic.isClosed ? '1' : '0'}"
       >${topic.isClosed ? 'Разрешить ответы' : 'Закрыть ответы'}</button>`
     : '';
-  const replyBtn = canCompose
-    ? '<button class="button button--soft" type="button" data-action="open-compose">Ответить</button>'
+  // Поле «Написать ответ…» раскрывается в полную форму (setComposeVisible в main.js).
+  const composePill = canCompose
+    ? `<button type="button" class="compose-pill" data-action="open-compose" data-compose-pill>
+        ${viewer ? personAvatar(viewer) : ''}<span>Написать ответ…</span>
+      </button>`
     : '';
+  // Липкая шапка: показывается main.js, когда заголовок темы уходит за верх экрана.
+  const stickyBar = `<div class="topic-sticky" data-topic-sticky hidden>
+      <div class="topic-sticky__row container">
+        <span class="topic-sticky__title" data-topic-title-sticky>${escapeHtml(topic.title)}</span>
+        ${canCompose ? '<button class="button" type="button" data-action="open-compose">Ответить</button>' : ''}
+      </div>
+    </div>`;
   const editTitleBtn = topic.canEditTitle
     ? `<button
         class="button button--soft"
@@ -789,18 +992,33 @@ export const topicTemplate = (
       data-topic-restricted="${topic.isRestricted ? '1' : '0'}"
       data-can-edit-title="${topic.canEditTitle ? '1' : '0'}"
     >
-      <div class="topic-page__head">
+      ${stickyBar}
+      <div class="topic-page__head" data-topic-head>
         <div>
           <p class="eyebrow">Обсуждение ${restrictedBadge(topic.isRestricted)}</p>
           <h1 data-topic-title>${escapeHtml(topic.title)}</h1>
           ${topicDescription}
+          ${topicMeta(topic)}
           ${closedNote}
         </div>
-        <div class="topic-page__actions">
-          ${visibilityBtn}
-          ${closedBtn}
-          ${editTitleBtn}
-          ${replyBtn}
+        <div class="topic-head__tools">
+        ${
+          canCompose
+            ? `<button class="button topic-head__reply" type="button" data-action="open-compose" title="Перейти к форме ответа внизу">${svgIcon(ARROW_DOWN_ICON)}<span class="topic-head__reply-label">Ответить</span></button>`
+            : ''
+        }
+        ${
+          visibilityBtn || closedBtn || editTitleBtn
+            ? `<details class="topic-menu">
+          <summary class="topic-menu__button" aria-label="Действия с темой" title="Действия с темой">${svgIcon(MORE_ICON)}</summary>
+          <div class="topic-menu__list">
+            ${visibilityBtn}
+            ${closedBtn}
+            ${editTitleBtn}
+          </div>
+        </details>`
+            : ''
+        }
         </div>
       </div>
       ${editTitleForm}
@@ -813,9 +1031,8 @@ export const topicTemplate = (
             })
           : ''
       }
-      ${compose}
       <div class="posts" data-roots>
-        ${pageData.items.map((post) => postCardTemplate(post)).join('') || '<p class="replies__empty">Пока нет сообщений. Будьте первым!</p>'}
+        ${pageData.items.map((post) => postCardTemplate(post, { topicAuthorUid: topic.authorUid })).join('') || '<p class="replies__empty">Пока нет сообщений. Будьте первым!</p>'}
       </div>
       <div data-roots-pagination>
         ${paginationTemplate({
@@ -825,11 +1042,15 @@ export const topicTemplate = (
           prefix: 'roots',
         })}
       </div>
+      <div class="topic-reply">
+        ${composePill}
+        ${compose}
+      </div>
     </section>`;
 };
 
 export const listTemplate = (title, items) =>
-  `<div class="breadcrumbs"><a href="#/">Форум</a><span>›</span><b>${escapeHtml(title)}</b></div><section class="category-section standalone category-section--with-views"><div class="category-heading"><h1>${escapeHtml(title)}</h1><span class="category-heading__topics">Темы</span><span class="category-heading__posts">Сообщения</span><span class="category-heading__views">Просмотры</span><span>Последнее сообщение</span></div><div class="topic-table">${items.map(topicRow).join('')}</div></section>`;
+  `<div class="breadcrumbs"><a href="#/">Форум</a><span>›</span><b>${escapeHtml(title)}</b></div><section class="category-section standalone category-section--with-views"><div class="category-heading"><h1>${escapeHtml(title)}</h1></div><div class="topic-table">${items.map(topicRow).join('')}</div></section>`;
 
 export const forumTemplate = (
   forum,
@@ -962,7 +1183,7 @@ export const forumTemplate = (
         isRestricted: forum.isRestricted,
       })
     : '';
-  return `<div class="breadcrumbs"><a href="#/">Форум</a><span>›</span>${sectionCrumb}<b data-category-title-crumb>${escapeHtml(forum.title)}</b></div><section class="category-section standalone category-section--topics category-section--with-views" data-forum-page data-category-id="${forum.id}" data-category-restricted="${forum.isRestricted ? '1' : '0'}"><div class="category-heading"><h1>${titleHtml}</h1><span class="category-heading__topics">Темы</span><span class="category-heading__posts">Сообщения</span><span class="category-heading__views">Просмотры</span><span>Последнее сообщение</span></div>${editForm}${meta}${aclBlock}${newTopicForm}<div class="topic-table">${forum.topicList.length ? forum.topicList.map(topicRow).join('') : '<p class="replies__empty">В этой категории пока нет тем</p>'}</div></section>`;
+  return `<div class="breadcrumbs"><a href="#/">Форум</a><span>›</span>${sectionCrumb}<b data-category-title-crumb>${escapeHtml(forum.title)}</b></div><section class="category-section standalone category-section--topics category-section--with-views" data-forum-page data-category-id="${forum.id}" data-category-restricted="${forum.isRestricted ? '1' : '0'}"><div class="category-heading"><h1>${titleHtml}</h1></div>${editForm}${meta}${aclBlock}${newTopicForm}<div class="topic-table">${forum.topicList.length ? forum.topicList.map(topicRow).join('') : '<p class="replies__empty">В этой категории пока нет тем</p>'}</div></section>`;
 };
 
 export const profileTemplate = (profile) => {

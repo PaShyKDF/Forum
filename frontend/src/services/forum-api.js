@@ -36,6 +36,8 @@ const mapTopicRow = (topic) => ({
   position: topic.position ?? 99,
   isTopic: true,
   isRestricted: Boolean(topic.is_restricted),
+  isClosed: Boolean(topic.is_closed),
+  isPinned: Boolean(topic.is_pinned),
   canManage: Boolean(topic.can_manage),
   lastPost: topic.last_post
     ? {
@@ -43,6 +45,8 @@ const mapTopicRow = (topic) => ({
         author: topic.last_post.author,
         authorUid: topic.last_post.author_uid || null,
         time: formatDateTime(topic.last_post.created_at),
+        createdAt: topic.last_post.created_at,
+        activity: topic.last_post.activity,
         topicId: topic.last_post.topic_id ?? topic.id,
       }
     : {
@@ -60,6 +64,7 @@ const mapCategoryRow = (category) => ({
   description: category.description || '',
   topics: category.topics_count ?? 0,
   posts: category.posts_count ?? 0,
+  views: category.views_count ?? 0,
   position: category.position ?? 99,
   isTopic: false,
   isCategory: true,
@@ -71,6 +76,8 @@ const mapCategoryRow = (category) => ({
         author: category.last_post.author,
         authorUid: category.last_post.author_uid || null,
         time: formatDateTime(category.last_post.created_at),
+        createdAt: category.last_post.created_at,
+        activity: category.last_post.activity,
         topicId: category.last_post.topic_id ?? null,
       }
     : {
@@ -128,6 +135,12 @@ const mapPost = (post) => ({
   authorUid: post.author?.uid || null,
   initials: post.author?.initials || '?',
   avatarUrl: post.author?.avatar_url || null,
+  replyAuthors: (post.reply_authors || []).map((author) => ({
+    uid: author.uid,
+    name: author.display_name,
+    initials: author.initials || '?',
+    avatarUrl: author.avatar_url || null,
+  })),
 });
 
 const mapPaginatedPosts = (payload) => ({
@@ -227,6 +240,18 @@ export const forumApi = {
       categoryId: topic.category?.id,
       isClosed: Boolean(topic.is_closed),
       isRestricted: Boolean(topic.is_restricted),
+      authorUid: topic.author_uid || null,
+      author: topic.author
+        ? {
+            uid: topic.author.uid,
+            name: topic.author.display_name,
+            initials: topic.author.initials || '?',
+            avatarUrl: topic.author.avatar_url || null,
+          }
+        : null,
+      createdAt: topic.created_at || null,
+      postsCount: topic.posts_count ?? null,
+      views: topic.views_count ?? null,
       canManage: Boolean(topic.can_manage),
       canEditTitle: Boolean(topic.can_edit_title),
       postEditWindowHours: topic.post_edit_window_hours ?? 24,
