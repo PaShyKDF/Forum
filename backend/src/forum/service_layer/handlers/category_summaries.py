@@ -126,11 +126,18 @@ async def _summaries_from_repo(
             exclude_restricted=exclude_restricted_topics,
         )
     )
+    views_counts = (
+        await uow.category_repository.get_views_counts(
+            category_ids,
+            exclude_restricted=exclude_restricted_topics,
+        )
+    )
     return [
         build_category_response(
             category,
             topics_count=topics_counts.get(category.id, 0),
             posts_count=posts_counts.get(category.id, 0),
+            views_count=views_counts.get(category.id, 0),
             last_post=last_posts.get(category.id),
         )
         for category in categories
@@ -185,5 +192,6 @@ async def _topic_based_category_summary(
         category,
         topics_count=len(topics),
         posts_count=posts_total,
+        views_count=sum(topic.views_count or 0 for topic in topics),
         last_post=last_post,
     )

@@ -33,7 +33,7 @@ router = APIRouter(
     summary='Ответы на сообщение',
     description=(
         'Прямые ответы на сообщение с пагинацией '
-        '(новые сверху).'
+        '(старые сверху, новые внизу).'
     ),
 )
 async def get_post_replies(

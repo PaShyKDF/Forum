@@ -201,6 +201,9 @@ async def handle_get_topic_by_id_command(
         posts_page,
         can_manage=command.is_admin,
         current_user_uid=command.current_user_uid,
+        posts_count=(
+            await uow.topic_repository.get_posts_counts([topic.id])
+        ).get(topic.id, 0),
     )
 
 

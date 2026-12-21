@@ -78,6 +78,22 @@ class TopicDetailResponse(BaseSchema):
         ),
     )
     views_count: int = Field(..., description='Просмотры')
+    author_uid: uuid.UUID | None = Field(
+        None,
+        description='UID автора темы (значок «Автор темы» у сообщений)',
+    )
+    author: AuthorResponse | None = Field(
+        None,
+        description='Автор темы (строка мета-данных в шапке)',
+    )
+    created_at: datetime | None = Field(
+        None,
+        description='Когда тема создана',
+    )
+    posts_count: int = Field(
+        0,
+        description='Все активные сообщения темы, с ответами',
+    )
     section: SectionBriefResponse | None = Field(
         None,
         description='Раздел (хлебные крошки)',

@@ -54,34 +54,37 @@ async def _build_notification_item(
 
     if post is not None:
         if post.reply_to_post_id is None:
-            newer = await uow.post_repository.count_newer_roots(
+            older = await uow.post_repository.count_older_roots(
                 post.topic_id,
                 post.created_at,
+                post.id,
             )
-            roots_page = newer // roots_page_size + 1
+            roots_page = older // roots_page_size + 1
         else:
             parent_post_id = post.reply_to_post_id
             parent = await uow.post_repository.get_active_by_id(
                 parent_post_id,
             )
             if parent is not None:
-                newer_roots = (
-                    await uow.post_repository.count_newer_roots(
+                older_roots = (
+                    await uow.post_repository.count_older_roots(
                         parent.topic_id,
                         parent.created_at,
+                        parent.id,
                     )
                 )
                 roots_page = (
-                    newer_roots // roots_page_size + 1
+                    older_roots // roots_page_size + 1
                 )
-            newer_replies = (
-                await uow.post_repository.count_newer_replies(
+            older_replies = (
+                await uow.post_repository.count_older_replies(
                     parent_post_id,
                     post.created_at,
+                    post.id,
                 )
             )
             replies_page = (
-                newer_replies // replies_page_size + 1
+                older_replies // replies_page_size + 1
             )
 
     return build_topic_notification_item(

@@ -121,7 +121,7 @@ async def get_topics(
     summary='Тема со сообщениями',
     description=(
         'Метаданные темы и страница корневых сообщений '
-        '(новые сверху).'
+        '(старые сверху, новые внизу).'
     ),
 )
 async def get_topic_by_id(
@@ -248,7 +248,7 @@ async def update_topic_title(
     '/{topic_id}/posts',
     response_model=PaginatedPostsResponse,
     summary='Корневые сообщения темы',
-    description='Пагинация корневых сообщений (новые сверху).',
+    description='Пагинация корневых сообщений (старые сверху, новые внизу).',
 )
 async def get_topic_posts(
     topic_id: int,

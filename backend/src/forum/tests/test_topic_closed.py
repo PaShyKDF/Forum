@@ -197,3 +197,18 @@ async def test_require_topic_write_closed_allows_admin():
         is_admin=True,
     )
     assert result is topic
+
+
+def test_topic_summary_exposes_is_closed():
+    """Список тем отдаёт is_closed — фронт рисует замок на метке."""
+    from forum.service_layer.assemblers import build_topic_summary
+
+    def topic(is_closed):
+        return SimpleNamespace(
+            id=1, title='Т', description=None, category_id=1,
+            position=1, is_topic=False, is_pinned=False,
+            is_closed=is_closed, is_restricted=False, views_count=0,
+        )
+
+    assert build_topic_summary(topic(True)).is_closed is True
+    assert build_topic_summary(topic(False)).is_closed is False

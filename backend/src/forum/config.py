@@ -495,6 +495,21 @@ class NotificationsCleanupConfig:
 
 
 @dataclass
+class ActivityConfig:
+    """Пороги активности для цвета метки в списках (по последнему сообщению)."""
+
+    fresh_days: int = env.int('FORUM_ACTIVITY_FRESH_DAYS', 7)
+    warm_days: int = env.int('FORUM_ACTIVITY_WARM_DAYS', 30)
+
+    def __post_init__(self):
+        if not 0 < self.fresh_days <= self.warm_days:
+            raise ValueError(
+                'Нужно 0 < FORUM_ACTIVITY_FRESH_DAYS '
+                '<= FORUM_ACTIVITY_WARM_DAYS',
+            )
+
+
+@dataclass
 class TopicViewsConfig:
     """Хранение и очистка ежедневных просмотров тем."""
 
@@ -576,6 +591,9 @@ class Configuration:
     )
     topic_views: TopicViewsConfig = field(
         default_factory=TopicViewsConfig,
+    )
+    activity: ActivityConfig = field(
+        default_factory=ActivityConfig,
     )
 
 

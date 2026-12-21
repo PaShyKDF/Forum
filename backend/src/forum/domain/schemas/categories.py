@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 import uuid
 
 from pydantic import Field
@@ -23,6 +24,13 @@ class LastPostResponse(BaseSchema):
     topic_id: int | None = Field(
         None,
         description='ID темы последнего сообщения',
+    )
+    activity: Literal['fresh', 'warm', 'quiet'] = Field(
+        'quiet',
+        description=(
+            'Уровень активности по возрасту сообщения '
+            '(пороги FORUM_ACTIVITY_*_DAYS)'
+        ),
     )
 
 
@@ -56,6 +64,10 @@ class TopicSummaryResponse(BaseSchema):
     is_pinned: bool = Field(
         ...,
         description='Закреплена в категории',
+    )
+    is_closed: bool = Field(
+        False,
+        description='Закрыта для новых сообщений',
     )
     is_restricted: bool = Field(
         False,
@@ -104,6 +116,13 @@ class CategoryResponse(BaseSchema):
     topics_count: int = Field(
         0,
         description='Число тем',
+    )
+    views_count: int = Field(
+        0,
+        description=(
+            'Сумма просмотров видимых тем; у категории с одной '
+            'темой — просмотры этой темы'
+        ),
     )
     posts_count: int = Field(
         0,

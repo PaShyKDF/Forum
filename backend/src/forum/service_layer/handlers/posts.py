@@ -277,9 +277,13 @@ async def _paginated_posts(
     replies_counts = await uow.post_repository.get_replies_counts(
         parent_ids,
     )
+    reply_authors = await uow.post_repository.get_reply_authors(
+        [pid for pid in parent_ids if replies_counts.get(pid)],
+    )
     return build_paginated_posts(
         posts,
         replies_counts=replies_counts,
+        reply_authors=reply_authors,
         page=page,
         page_size=page_size,
         total=total,

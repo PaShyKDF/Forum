@@ -54,6 +54,7 @@ from forum.domain.schemas.users import (
     UserProfileResponse,
     UserResponse,
 )
+from forum.service_layer.timeutils import utc_now_naive
 from forum.service_layer.user_deletion import (
     is_user_deleted,
     public_display_name,
@@ -94,7 +95,26 @@ def build_last_post(
         author_uid=post.author.uid,
         created_at=post.created_at,
         topic_id=topic.id,
+        activity=activity_level(post.created_at),
     )
+
+
+def activity_level(created_at: datetime) -> str:
+    """
+    Уровень активности по возрасту сообщения.
+
+    Args:
+        created_at: naive UTC время сообщения.
+
+    Returns:
+        'fresh', 'warm' или 'quiet' по порогам configuration.activity.
+    """
+    age = utc_now_naive() - created_at
+    if age <= timedelta(days=configuration.activity.fresh_days):
+        return 'fresh'
+    if age <= timedelta(days=configuration.activity.warm_days):
+        return 'warm'
+    return 'quiet'
 
 
 def build_topic_summary(
@@ -122,6 +142,7 @@ def build_topic_summary(
         position=topic.position,
         is_topic=topic.is_topic,
         is_pinned=topic.is_pinned,
+        is_closed=topic.is_closed,
         is_restricted=bool(
             getattr(topic, 'is_restricted', False),
         ),
@@ -207,6 +228,7 @@ def build_category_response(
     *,
     topics_count: int = 0,
     posts_count: int = 0,
+    views_count: int = 0,
     last_post: Post | None = None,
 ) -> CategoryResponse:
     """
@@ -216,6 +238,7 @@ def build_category_response(
         category: ORM Category.
         topics_count: число активных тем.
         posts_count: число активных сообщений.
+        views_count: сумма просмотров видимых тем.
         last_post: последнее сообщение (с topic и author).
 
     Returns:
@@ -238,6 +261,7 @@ def build_category_response(
         can_manage=False,
         topics_count=topics_count,
         posts_count=posts_count,
+        views_count=views_count,
         last_post=last_post_response,
     )
 
@@ -506,6 +530,7 @@ def build_post_item(
     post: Post,
     *,
     replies_count: int = 0,
+    reply_authors: list[User] | None = None,
     current_user_uid: uuid.UUID | None = None,
 ) -> PostItemResponse:
     """
@@ -514,6 +539,7 @@ def build_post_item(
     Args:
         post: ORM Post с загруженным author.
         replies_count: число прямых ответов.
+        reply_authors: авторы ответов для стопки аватаров.
         current_user_uid: uid текущего пользователя.
 
     Returns:
@@ -532,6 +558,7 @@ def build_post_item(
         replies_count=replies_count,
         can_edit=can_edit_post(post, current_user_uid),
         author=build_author(post.author),
+        reply_authors=[build_author(u) for u in reply_authors or []],
     )
 
 
@@ -539,6 +566,7 @@ def build_paginated_posts(
     posts: list[Post],
     *,
     replies_counts: dict[int, int],
+    reply_authors: dict[int, list[User]] | None = None,
     page: int,
     page_size: int,
     total: int,
@@ -550,6 +578,7 @@ def build_paginated_posts(
     Args:
         posts: ORM Post текущей страницы (с author).
         replies_counts: post_id → число прямых ответов.
+        reply_authors: post_id → авторы ответов (стопка аватаров).
         page: номер страницы (1-based).
         page_size: размер страницы.
         total: всего сообщений без пагинации.
@@ -566,6 +595,7 @@ def build_paginated_posts(
             build_post_item(
                 post,
                 replies_count=replies_counts.get(post.id, 0),
+                reply_authors=(reply_authors or {}).get(post.id),
                 current_user_uid=current_user_uid,
             )
             for post in posts
@@ -613,13 +643,15 @@ def build_topic_detail(
     *,
     can_manage: bool = False,
     current_user_uid: uuid.UUID | None = None,
+    posts_count: int = 0,
 ) -> TopicDetailResponse:
     """
     Страница темы: метаданные + страница корневых сообщений.
 
     Args:
-        topic: ORM Topic с загруженной category.
+        topic: ORM Topic с загруженными category и author.
         posts_page: пагинированные корневые сообщения.
+        posts_count: все активные сообщения темы.
         can_manage: админские кнопки в UI.
         current_user_uid: uid текущего пользователя.
 
@@ -651,6 +683,14 @@ def build_topic_detail(
             current_user_uid,
         ),
         views_count=topic.views_count,
+        author_uid=topic.author_id,
+        author=(
+            build_author(topic.author)
+            if getattr(topic, 'author', None) is not None
+            else None
+        ),
+        created_at=getattr(topic, 'created_at', None),
+        posts_count=posts_count,
         section=section,
         category=CategoryBriefResponse(
             id=topic.category.id,

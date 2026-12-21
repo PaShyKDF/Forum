@@ -168,6 +168,50 @@ class CategoryRepository(SQLAlchemyRepository[Category, int]):
             for category_id, count in result.all()
         }
 
+    async def get_views_counts(
+        self,
+        category_ids: list[int],
+        *,
+        exclude_restricted: bool = False,
+    ) -> dict[int, int]:
+        """
+        Сумма просмотров активных тем по id категорий.
+
+        Args:
+            category_ids: список ID категорий.
+            exclude_restricted: исключить is_restricted
+                темы.
+
+        Returns:
+            Словарь category_id → сумма просмотров тем.
+            Пустой dict при пустом category_ids.
+        """
+        if not category_ids:
+            return {}
+
+        conditions = [
+            Topic.category_id.in_(category_ids),
+            Topic.is_active.is_(True),
+        ]
+        if exclude_restricted:
+            conditions.append(
+                Topic.is_restricted.is_(False),
+            )
+
+        stmt = (
+            select(
+                Topic.category_id,
+                func.coalesce(func.sum(Topic.views_count), 0),
+            )
+            .where(*conditions)
+            .group_by(Topic.category_id)
+        )
+        result = await self.session.execute(stmt)
+        return {
+            category_id: int(views)
+            for category_id, views in result.all()
+        }
+
     async def get_posts_counts(
         self,
         category_ids: list[int],

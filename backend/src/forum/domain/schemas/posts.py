@@ -106,6 +106,10 @@ class PostItemResponse(BaseSchema):
         ...,
         description='Автор',
     )
+    reply_authors: list[AuthorResponse] = Field(
+        default_factory=list,
+        description='До 3 разных авторов ответов, свежие первыми',
+    )
 
 
 class PaginatedPostsResponse(BaseSchema):
