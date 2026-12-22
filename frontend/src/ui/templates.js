@@ -703,6 +703,28 @@ export const repliesBlockTemplate = (
   `;
 };
 
+// Тексты приветствия на главной странице
+const HOME_WELCOME_TITLE = 'Добро пожаловать на форум';
+const HOME_FORUM_NAME = 'Диагностика кармы';
+const HOME_WELCOME_TEXT =
+  'Мировоззренческий форум, посвящённый изучению и обсуждению теории и практики случайных событий и их связи между собой, болезней, религий и течений.';
+
+const FEED_TABS = [
+  ['home', '#/', 'Категории'],
+  ['active', '#/active', 'Активные'],
+  ['participated', '#/participated', 'С моим участием'],
+];
+
+const feedTabs = (current, isAuthenticated) =>
+  `<nav class="feed-tabs" aria-label="Лента форума">${FEED_TABS.filter(
+    ([id]) => id !== 'participated' || isAuthenticated,
+  )
+    .map(
+      ([id, href, label]) =>
+        `<a href="${href}"${id === current ? ' aria-current="page"' : ''}>${label}</a>`,
+    )
+    .join('')}</nav>`;
+
 export const homeTemplate = (
   home,
   { isAuthenticated = false, isAdmin = false } = {},
@@ -720,17 +742,8 @@ export const homeTemplate = (
   const special = sections
     .filter((section) => section.isTopic)
     .sort((a, b) => (a.position || 99) - (b.position || 99));
-  const firstCategory = [...special, ...regular]
-    .flatMap((section) => section.categories || [])
-    .sort((a, b) => (a.position || 99) - (b.position || 99))[0];
-  const discussionsHref = firstCategory
-    ? `#/forum/${firstCategory.id}`
-    : '#/active';
-  const participatedLink = isAuthenticated
-    ? '<a href="#/participated">◯ <span><b>С вашим участием</b><small>темы с вашими сообщениями</small></span><em>→</em></a>'
-    : '';
   const adminTools = isAdmin ? homeAdminToolsMarkup() : '';
-  return `<section class="hero"><div><p class="eyebrow">Сообщество для вдумчивого диалога</p><h1>Пространство, где<br>можно <em>быть собой</em></h1><p class="hero__text">Исследуем жизнь, отношения и внутренние перемены — бережно, с уважением к разному опыту.</p><a href="${discussionsHref}" class="button">Перейти к обсуждениям <span>→</span></a></div><div class="hero__aside"><span class="hero__leaf">❋</span><strong>${members}</strong><small>участников сообщества</small><hr><p>Сегодня на форуме<br><b>${todayActive} человек</b></p></div></section><section class="quick-links" aria-label="Быстрая навигация"><a href="#/active">◷ <span><b>Активные темы</b><small>обсуждают сейчас</small></span><em>→</em></a>${participatedLink}</section>${adminTools}${sectionsGroup('Специальные разделы', special, { isAdmin })}${sectionsGroup('Разделы форума', regular, { isAdmin })}`;
+  return `<section class="home-bar"><h1>${HOME_WELCOME_TITLE} <span>«${HOME_FORUM_NAME}»</span></h1><p class="home-bar__text">${HOME_WELCOME_TEXT}</p><p class="home-bar__stats"><b>${members}</b> участников · <b>${todayActive}</b> сегодня</p></section>${feedTabs('home', isAuthenticated)}${adminTools}${sectionsGroup('Специальные разделы', special, { isAdmin })}${sectionsGroup('Разделы форума', regular, { isAdmin })}`;
 };
 
 export const sectionTemplate = (
@@ -1049,8 +1062,8 @@ export const topicTemplate = (
     </section>`;
 };
 
-export const listTemplate = (title, items) =>
-  `<div class="breadcrumbs"><a href="#/">Форум</a><span>›</span><b>${escapeHtml(title)}</b></div><section class="category-section standalone category-section--with-views"><div class="category-heading"><h1>${escapeHtml(title)}</h1></div><div class="topic-table">${items.map(topicRow).join('')}</div></section>`;
+export const listTemplate = (title, items, { tab, isAuthenticated = false } = {}) =>
+  `${tab ? feedTabs(tab, isAuthenticated) : `<div class="breadcrumbs"><a href="#/">Форум</a><span>›</span><b>${escapeHtml(title)}</b></div>`}<section class="category-section standalone category-section--with-views"><div class="category-heading"><h1>${escapeHtml(title)}</h1></div><div class="topic-table">${items.map(topicRow).join('')}</div></section>`;
 
 export const forumTemplate = (
   forum,

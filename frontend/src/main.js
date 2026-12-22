@@ -101,11 +101,13 @@ const routes = {
     listTemplate(
       'Активные темы',
       await forumApi.getTopics('active'),
+      { tab: 'active', isAuthenticated: Boolean(currentUser) },
     ),
   '/participated': async () =>
     listTemplate(
       'С вашим участием',
       await forumApi.getTopics('participated'),
+      { tab: 'participated', isAuthenticated: Boolean(currentUser) },
     ),
   '/search': async () => listTemplate('Поиск по форуму', []),
   '/profile': async () =>
