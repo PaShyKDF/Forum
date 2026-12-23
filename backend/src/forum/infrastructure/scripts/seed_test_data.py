@@ -1,5 +1,8 @@
 """Заполняет БД тестовыми пользователями, разделами, категориями и темами.
 
+Темам ставятся тестовые описания; добавляется тема с очень длинными
+текстами для проверки обрезки в карточках.
+
 Повторный запуск новых данных не создаёт (проверка по первому разделу),
 но заново раскладывает даты тем и сообщений по уровням активности
 (fresh / warm / quiet) и ставит состояния для значков меток.
@@ -13,6 +16,10 @@ from datetime import timedelta
 from sqlalchemy import func, select
 
 from forum.domain.models import Category, Post, Section, Topic, User
+from forum.infrastructure.scripts.seed_texts import (
+    story_body,
+    topic_description,
+)
 from forum.service_layer.handlers.auth import make_initials
 from forum.service_layer.timeutils import utc_now_naive
 from forum.service_layer.unit_of_work import UnitOfWork
@@ -23,6 +30,17 @@ USERS = [
     ('ivan_test', 'Иван Петров'),
     ('olga_test', 'Ольга Кузнецова'),
 ]
+# От лица кого пишутся рассказы в первых сообщениях (род глаголов).
+FEMALE_USERS = {'anna_test', 'olga_test'}
+# Первое сообщение короче — заменяется рассказом (старые были в 1 строку).
+STORY_MIN_WORDS = 500
+
+
+def _user_uid(username: str) -> uuid.UUID:
+    return uuid.uuid5(uuid.NAMESPACE_DNS, f'{username}.forum.test')
+
+
+FEMALE_UIDS = {_user_uid(name) for name in FEMALE_USERS}
 
 # раздел -> категория -> темы
 DATA = {
@@ -59,6 +77,24 @@ DATA = {
     },
 }
 
+# Специальный раздел (Section.is_topic=True) для блока над популярными темами.
+SPECIAL_DATA = {
+    'Важное': {
+        'Объявления': ['Правила общения на форуме', 'Как устроен форум'],
+    },
+}
+
+
+def _seed_category_titles() -> list[str]:
+    """Названия всех тестовых категорий: обычных и специальных."""
+    return [
+        title
+        for data in (DATA, SPECIAL_DATA)
+        for categories in data.values()
+        for title in categories
+    ]
+
+
 # Возраст тем категории (дни) по кругу: свежая / недавняя / тихая —
 # при порогах FORUM_ACTIVITY_FRESH_DAYS=7, WARM_DAYS=30 дают три цвета метки.
 AGE_DAYS_CYCLE = (0.2, 12, 50)
@@ -71,6 +107,21 @@ THREAD_REPLIES = [
     'Спасибо, очень помогло!',
     'А как вы к этому пришли?',
 ]
+
+# Тема с очень длинными названием, описанием и первым сообщением —
+# проверка обрезки в карточках.
+LONG_TOPIC_CATEGORY = 'Обо всём'
+LONG_TOPIC_TITLE = (
+    'Очень длинное название темы, которое не помещается в карточку '
+    'и должно аккуратно обрезаться многоточием через две строки текста'
+)
+LONG_TOPIC_DESCRIPTION = (
+    'Длинное описание для проверки вёрстки. ' * 12
+) + 'Сверхдлинноеслово' * 6
+LONG_TOPIC_BODY = (
+    'Первое сообщение темы с большим количеством текста. ' * 20
+) + 'https://example.com/' + 'очень-длинная-ссылка-' * 10
+
 
 REPLIES = [
     'Интересная мысль, спасибо!',
@@ -97,7 +148,7 @@ async def _ensure_thread_replies(session) -> int:
         uuid.uuid5(uuid.NAMESPACE_DNS, f'{username}.forum.test')
         for username, _ in USERS
     ]
-    titles = [c for categories in DATA.values() for c in categories]
+    titles = _seed_category_titles()
     topics = (await session.scalars(
         select(Topic)
         .join(Category, Category.id == Topic.category_id)
@@ -134,6 +185,163 @@ async def _ensure_thread_replies(session) -> int:
     return added
 
 
+async def _ensure_special_section(session) -> bool:
+    """
+    Создаёт специальный раздел SPECIAL_DATA с темами, если его нет.
+
+    Args:
+        session: открытая сессия UoW.
+
+    Returns:
+        True, если раздел был создан.
+    """
+    created = False
+    for s_title, categories in SPECIAL_DATA.items():
+        if await session.scalar(
+            select(Section.id).where(Section.title == s_title),
+        ):
+            continue
+        position = await session.scalar(
+            select(func.coalesce(func.max(Section.position), 0)).where(
+                Section.is_topic.is_(True),
+            ),
+        )
+        section = Section(
+            title=s_title,
+            position=position + 1,
+            is_topic=True,
+        )
+        session.add(section)
+        await session.flush()
+        for c_i, (c_title, topics) in enumerate(categories.items(), 1):
+            category = Category(
+                title=c_title,
+                description=f'Тестовая категория «{c_title}»',
+                position=c_i,
+                section_id=section.id,
+            )
+            session.add(category)
+            await session.flush()
+            for t_i, t_title in enumerate(topics, 1):
+                author = _user_uid(USERS[t_i % len(USERS)][0])
+                topic = Topic(
+                    title=t_title,
+                    description=topic_description(t_title),
+                    position=t_i,
+                    category_id=category.id,
+                    author_id=author,
+                )
+                session.add(topic)
+                await session.flush()
+                session.add(
+                    Post(
+                        topic_id=topic.id,
+                        author_id=author,
+                        body=story_body(
+                            t_title,
+                            t_i,
+                            female=author in FEMALE_UIDS,
+                        ),
+                        is_topic_starter=True,
+                    ),
+                )
+                for r_i, text in enumerate(REPLIES[: t_i + 1], 1):
+                    session.add(
+                        Post(
+                            topic_id=topic.id,
+                            author_id=_user_uid(USERS[r_i % len(USERS)][0]),
+                            body=text,
+                        ),
+                    )
+        created = True
+    await session.flush()
+    return created
+
+
+async def _ensure_topic_texts(session) -> int:
+    """
+    Описания и первые сообщения-рассказы тестовых тем, плюс длинная тема.
+
+    Трогает только темы тестовых категорий (DATA) от тестовых
+    пользователей — темы реальных людей не меняются. Идемпотентно:
+    описание ставится, если отличается, рассказ — если первое
+    сообщение короче STORY_MIN_WORDS слов.
+
+    Args:
+        session: открытая сессия UoW.
+
+    Returns:
+        Число тем, у которых изменились описание или первое сообщение.
+    """
+    test_uids = [_user_uid(username) for username, _ in USERS]
+    titles = _seed_category_titles()
+    topics = (await session.scalars(
+        select(Topic)
+        .join(Category, Category.id == Topic.category_id)
+        .where(
+            Category.title.in_(titles),
+            Topic.author_id.in_(test_uids),
+            Topic.title != LONG_TOPIC_TITLE,
+        )
+        .order_by(Topic.id),
+    )).all()
+    changed = 0
+    for index, topic in enumerate(topics):
+        touched = False
+        description = topic_description(topic.title)
+        if topic.description != description:
+            topic.description = description
+            touched = True
+        starter = await session.scalar(
+            select(Post).where(
+                Post.topic_id == topic.id,
+                Post.is_topic_starter.is_(True),
+            ),
+        )
+        if starter is not None and (
+            len((starter.body or '').split()) < STORY_MIN_WORDS
+        ):
+            starter.body = story_body(
+                topic.title,
+                index,
+                female=starter.author_id in FEMALE_UIDS,
+            )
+            touched = True
+        changed += touched
+
+    category = await session.scalar(
+        select(Category).where(Category.title == LONG_TOPIC_CATEGORY),
+    )
+    if category is not None and not await session.scalar(
+        select(Topic.id).where(Topic.title == LONG_TOPIC_TITLE),
+    ):
+        author = _user_uid(USERS[0][0])
+        position = await session.scalar(
+            select(func.coalesce(func.max(Topic.position), 0)).where(
+                Topic.category_id == category.id,
+            ),
+        )
+        topic = Topic(
+            title=LONG_TOPIC_TITLE,
+            description=LONG_TOPIC_DESCRIPTION,
+            position=position + 1,
+            category_id=category.id,
+            author_id=author,
+        )
+        session.add(topic)
+        await session.flush()
+        session.add(
+            Post(
+                topic_id=topic.id,
+                author_id=author,
+                body=LONG_TOPIC_BODY,
+                is_topic_starter=True,
+            ),
+        )
+    await session.flush()
+    return changed
+
+
 async def _spread_dates(session) -> int:
     """
     Раскладывает даты тестовых тем и сообщений по уровням активности.
@@ -148,7 +356,7 @@ async def _spread_dates(session) -> int:
         Число обновлённых тем.
     """
     now = utc_now_naive()
-    titles = [c for categories in DATA.values() for c in categories]
+    titles = _seed_category_titles()
     updated = 0
     for c_i, c_title in enumerate(titles):
         category = await session.scalar(
@@ -167,6 +375,9 @@ async def _spread_dates(session) -> int:
             topic.created_at = created
             topic.is_closed = topic.title in CLOSED_TOPICS
             topic.is_pinned = topic.title in PINNED_TOPICS
+            if not topic.views_count:
+                # разные просмотры — чтобы было видно сортировку по интересу
+                topic.views_count = (topic.id * 37) % 200 + 1
             posts = (await session.scalars(
                 select(Post)
                 .where(Post.topic_id == topic.id)
@@ -184,11 +395,15 @@ async def seed_test_data() -> None:
     async with UnitOfWork() as uow:
         session = uow.session
         if await uow.section_repository.get_by_title(first_section):
+            special = await _ensure_special_section(session)
             added = await _ensure_thread_replies(session)
+            described = await _ensure_topic_texts(session)
             updated = await _spread_dates(session)
             await uow.commit()
             print(
-                f'Тестовые данные уже есть; ответов в ветках добавлено {added}, '
+                f'Тестовые данные уже есть; спец. раздел создан: {special}; '
+                f'ответов в ветках добавлено {added}, '
+                f'описаний и рассказов обновлено в {described} темах, '
                 f'даты обновлены у {updated} тем',
             )
             return
@@ -232,6 +447,7 @@ async def seed_test_data() -> None:
                     author = users[(t_i + c_i) % len(users)]
                     topic = Topic(
                         title=t_title,
+                        description=topic_description(t_title),
                         position=t_i,
                         category_id=category.id,
                         author_id=author.uid,
@@ -242,7 +458,11 @@ async def seed_test_data() -> None:
                         Post(
                             topic_id=topic.id,
                             author_id=author.uid,
-                            body=f'Открываю тему «{t_title}». Делитесь!',
+                            body=story_body(
+                                t_title,
+                                topics_count,
+                                female=author.uid in FEMALE_UIDS,
+                            ),
                             is_topic_starter=True,
                         ),
                     )
@@ -257,7 +477,9 @@ async def seed_test_data() -> None:
                     topics_count += 1
 
         await session.flush()
+        await _ensure_special_section(session)
         await _ensure_thread_replies(session)
+        await _ensure_topic_texts(session)
         await _spread_dates(session)
         await uow.commit()
         print(

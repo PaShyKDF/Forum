@@ -11,6 +11,7 @@ from forum.domain.schemas import (
     UpdateCategoryTitleRequest,
     UpdateCategoryTitleResponse,
 )
+from forum.domain.schemas.categories import HomeFeedResponse
 from forum.domain.schemas.topics import (
     AccessMemberResponse,
     MembersUpdateRequest,
@@ -41,6 +42,41 @@ router = APIRouter(
 home_router = APIRouter(
     tags=['home'],
 )
+
+
+@home_router.get(
+    '/home/feed',
+    response_model=HomeFeedResponse,
+    summary='Главная без категорий',
+    description=(
+        'Разделы с темами (по просмотрам) и популярные темы '
+        'обычных разделов. Категории скрыты.'
+    ),
+)
+async def get_home_feed(
+    message_bus: MessageBus = Depends(get_message_bus),
+    current_user: UserResponse | None = Depends(
+        get_optional_current_user,
+    ),
+) -> HomeFeedResponse:
+    """
+    Отдаёт разделы с темами для новой главной.
+
+    Args:
+        message_bus: Depends MessageBus.
+        current_user: текущий пользователь или None.
+
+    Returns:
+        HomeFeedResponse.
+    """
+    return await message_bus.handle(
+        commands.GetHomeFeedCommand(
+            current_user_uid=(
+                current_user.uid if current_user else None
+            ),
+            is_admin=bool(current_user and current_user.is_admin),
+        ),
+    )
 
 
 @home_router.get(

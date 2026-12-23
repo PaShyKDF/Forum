@@ -4,6 +4,9 @@ import {
 } from './rich-text.js';
 
 const format = (number) => new Intl.NumberFormat('ru-RU').format(number);
+// 1,2 тыс. вместо 1 234 — счётчик в углу карточки остаётся коротким.
+const formatCompact = (number) =>
+  new Intl.NumberFormat('ru-RU', { notation: 'compact', maximumFractionDigits: 1 }).format(number);
 const LIST_DESCRIPTION_MAX_LENGTH = 235;
 
 const escapeHtml = (value) =>
@@ -506,65 +509,6 @@ function homeAdminToolsMarkup() {
     ${newSectionFormMarkup()}`;
 }
 
-function categorySectionBlock(section, { isAdmin = false } = {}) {
-  const categories = (section.categories || []).map(
-    (category) => ({
-      ...category,
-      isCategory: true,
-      isTopic: false,
-    }),
-  );
-  const adminTools = isAdmin
-    ? sectionAdminToolsMarkup(section, { showPosition: true })
-    : '';
-  const editIcon = isAdmin
-    ? titleEditIconMarkup('open-edit-section-title')
-    : '';
-  const editForm = isAdmin
-    ? titleEditFormMarkup({
-        formAttr: 'data-edit-section-title-form',
-        label: 'Название раздела',
-        value: section.title,
-        submitAction: 'submit-edit-section-title',
-        cancelAction: 'cancel-edit-section-title',
-      })
-    : '';
-  return `<section
-    class="category-section ${section.isTopic ? 'category-section--featured' : ''}"
-    data-section-block
-    data-section-id="${section.id}"
-  >
-    <div class="category-heading">
-      <h2>
-        <span class="title-with-edit">
-          <a
-            href="#/section/${section.id}"
-            data-section-title
-          >${escapeHtml(section.title)}</a>
-          ${editIcon}
-        </span>
-      </h2>
-    </div>
-    ${editForm}
-    ${adminTools}
-    <div class="topic-table">${
-      categories.length
-        ? categories.map(topicRow).join('')
-        : '<p class="replies__empty">В этом разделе пока нет категорий</p>'
-    }</div>
-  </section>`;
-}
-
-function sectionsGroup(title, sections, { isAdmin = false } = {}) {
-  if (!sections.length) {
-    return '';
-  }
-  return `<div class="categories-divider"><span>${escapeHtml(title)}</span></div>
-    ${sections
-      .map((section) => categorySectionBlock(section, { isAdmin }))
-      .join('')}`;
-}
-
 export const paginationTemplate = (
   {
     page,
@@ -706,11 +650,13 @@ export const repliesBlockTemplate = (
 // Тексты приветствия на главной странице
 const HOME_WELCOME_TITLE = 'Добро пожаловать на форум';
 const HOME_FORUM_NAME = 'Диагностика кармы';
+const HOME_POPULAR_TITLE = 'Популярные темы';
 const HOME_WELCOME_TEXT =
   'Мировоззренческий форум, посвящённый изучению и обсуждению теории и практики случайных событий и их связи между собой, болезней, религий и течений.';
 
 const FEED_TABS = [
-  ['home', '#/', 'Категории'],
+  ['home', '#/', 'Главная'],
+  ['sections', '#/sections', 'Разделы'],
   ['active', '#/active', 'Активные'],
   ['participated', '#/participated', 'С моим участием'],
 ];
@@ -725,25 +671,109 @@ const feedTabs = (current, isAuthenticated) =>
     )
     .join('')}</nav>`;
 
+// Карточка темы: название, описание, автор, начало первого сообщения, счётчики.
+function topicCard(item) {
+  const href = `#/topic/${item.id}`;
+  const author = item.author;
+  const authorHtml = author
+    ? `<a class="topic-card__author" href="${userProfileHref(author.uid)}">${personAvatar(author, ' topic-card__avatar')}<span>${escapeHtml(author.name)}</span></a>`
+    : '';
+  const lastAt = item.lastPost?.createdAt;
+  const ago = timeAgo(lastAt);
+  const lastHtml = ago
+    ? ` · последнее <time datetime="${escapeHtml(lastAt)}" title="${escapeHtml(formatProfileDate(lastAt))}">${ago}</time>`
+    : '';
+  const views = item.views ?? 0;
+  const viewsLabel = `${format(views)} ${plural(views, ['просмотр', 'просмотра', 'просмотров'])}`;
+  return `<article class="topic-card">
+    <h3 class="topic-card__title"><a href="${href}">${escapeHtml(item.title)}</a>${restrictedBadge(item.isRestricted)}</h3>
+    ${item.description ? `<p class="topic-card__description">${escapeHtml(item.description)}</p>` : ''}
+    ${authorHtml}
+    ${item.firstPost ? `<p class="topic-card__excerpt">${escapeHtml(item.firstPost)}</p>` : ''}
+    <div class="topic-card__meta">
+      <p class="topic-card__stat">${svgIcon('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>')}<span>${format(item.posts)} ${plural(item.posts, ['сообщение', 'сообщения', 'сообщений'])}${lastHtml}</span></p>
+      <p class="topic-card__views" title="${viewsLabel}"><span class="sr-only">${viewsLabel}</span>${svgIcon('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>')}<span aria-hidden="true">${formatCompact(item.views ?? 0)}</span></p>
+    </div>
+  </article>`;
+}
+
+const topicCards = (items, emptyText) =>
+  items.length
+    ? `<div class="topic-cards">${items.map(topicCard).join('')}</div>`
+    : `<p class="replies__empty topic-cards__empty">${emptyText}</p>`;
+
+// Раздел с темами: название по центру, справа «+» (новая тема) и поиск по разделу.
+function sectionTopicsBlock(section, { isAuthenticated = false, isAdmin = false } = {}) {
+  const searchId = `section-search-${section.id}`;
+  const formId = `section-new-topic-${section.id}`;
+  const canCreate = section.defaultCategoryId != null;
+  const plusButton = canCreate
+    ? `<button type="button" class="topic-section__tool topic-section__tool--plus" data-action="open-section-topic" aria-label="Новая тема в разделе «${escapeHtml(section.title)}»" title="Новая тема"${isAuthenticated ? ` aria-expanded="false" aria-controls="${formId}"` : ''}>${svgIcon('<path d="M12 5v14M5 12h14"/>')}</button>`
+    : '';
+  const form = canCreate && isAuthenticated
+    ? newTopicFormMarkup(section.defaultCategoryId, { isAdmin, id: formId })
+    : '';
+  const editIcon = isAdmin ? titleEditIconMarkup('open-edit-section-title') : '';
+  const editForm = isAdmin
+    ? titleEditFormMarkup({
+        formAttr: 'data-edit-section-title-form',
+        label: 'Название раздела',
+        value: section.title,
+        submitAction: 'submit-edit-section-title',
+        cancelAction: 'cancel-edit-section-title',
+      })
+    : '';
+  return `<section class="topic-section" data-section-block data-section-id="${section.id}">
+    <div class="topic-section__head">
+      <h2><span data-section-title>${escapeHtml(section.title)}</span></h2>
+      <span class="topic-section__tools">
+        ${editIcon}
+        <button type="button" class="topic-section__tool" data-action="toggle-section-search" aria-label="Поиск по разделу" title="Поиск по разделу" aria-expanded="false" aria-controls="${searchId}">${svgIcon('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>')}</button>
+        ${plusButton}
+      </span>
+    </div>
+    ${editForm}
+    <div class="topic-section__search" id="${searchId}" hidden>
+      <input type="search" placeholder="Поиск только по разделу «${escapeHtml(section.title)}»" aria-label="Поиск по разделу «${escapeHtml(section.title)}»">
+    </div>
+    ${form}
+    ${topicCards(section.topics || [], 'В этом разделе пока нет тем')}
+  </section>`;
+}
+
+const homeWelcome = (feed) => {
+  const members = format(feed.communityMembersCount ?? 0);
+  const todayActive = format(feed.todayActiveMembersCount ?? 0);
+  return `<section class="home-bar"><h1>${HOME_WELCOME_TITLE} <span>«${HOME_FORUM_NAME}»</span></h1><p class="home-bar__text">${HOME_WELCOME_TEXT}</p><p class="home-bar__stats"><b>${members}</b> участников · <b>${todayActive}</b> сегодня</p></section>`;
+};
+
+// Главная: спец. разделы (без подписи), затем популярные темы обычных разделов.
 export const homeTemplate = (
-  home,
+  feed,
   { isAuthenticated = false, isAdmin = false } = {},
 ) => {
-  const sections = home.sections || home || [];
-  const members = new Intl.NumberFormat('ru-RU').format(
-    home.communityMembersCount ?? 0,
-  );
-  const todayActive = new Intl.NumberFormat('ru-RU').format(
-    home.todayActiveMembersCount ?? 0,
-  );
-  const regular = sections
-    .filter((section) => !section.isTopic)
-    .sort((a, b) => (a.position || 99) - (b.position || 99));
-  const special = sections
-    .filter((section) => section.isTopic)
-    .sort((a, b) => (a.position || 99) - (b.position || 99));
+  const special = (feed.specialSections || [])
+    .map((section) => sectionTopicsBlock(section, { isAuthenticated, isAdmin }))
+    .join('');
+  const popular = feed.popularTopics || [];
+  const popularBlock = popular.length
+    ? `<section class="topic-section"><div class="topic-section__head"><h2>${HOME_POPULAR_TITLE}</h2></div>${topicCards(popular, '')}</section>`
+    : '';
+  return `${homeWelcome(feed)}${feedTabs('home', isAuthenticated)}${special}${popularBlock}`;
+};
+
+// «Разделы»: все разделы подряд, специальные первыми, без групповых подписей.
+export const sectionsTemplate = (
+  feed,
+  { isAuthenticated = false, isAdmin = false } = {},
+) => {
+  const sections = [...(feed.specialSections || []), ...(feed.sections || [])];
   const adminTools = isAdmin ? homeAdminToolsMarkup() : '';
-  return `<section class="home-bar"><h1>${HOME_WELCOME_TITLE} <span>«${HOME_FORUM_NAME}»</span></h1><p class="home-bar__text">${HOME_WELCOME_TEXT}</p><p class="home-bar__stats"><b>${members}</b> участников · <b>${todayActive}</b> сегодня</p></section>${feedTabs('home', isAuthenticated)}${adminTools}${sectionsGroup('Специальные разделы', special, { isAdmin })}${sectionsGroup('Разделы форума', regular, { isAdmin })}`;
+  return `${feedTabs('sections', isAuthenticated)}${adminTools}${
+    sections
+      .map((section) => sectionTopicsBlock(section, { isAuthenticated, isAdmin }))
+      .join('') || '<p class="replies__empty topic-cards__empty">Разделов пока нет</p>'
+  }`;
 };
 
 export const sectionTemplate = (
@@ -1063,32 +1093,11 @@ export const topicTemplate = (
 };
 
 export const listTemplate = (title, items, { tab, isAuthenticated = false } = {}) =>
-  `${tab ? feedTabs(tab, isAuthenticated) : `<div class="breadcrumbs"><a href="#/">Форум</a><span>›</span><b>${escapeHtml(title)}</b></div>`}<section class="category-section standalone category-section--with-views"><div class="category-heading"><h1>${escapeHtml(title)}</h1></div><div class="topic-table">${items.map(topicRow).join('')}</div></section>`;
+  tab
+    ? `${feedTabs(tab, isAuthenticated)}<section class="topic-section"><div class="topic-section__head"><h1>${escapeHtml(title)}</h1></div>${topicCards(items, 'Тем пока нет')}</section>`
+    : `<div class="breadcrumbs"><a href="#/">Форум</a><span>›</span><b>${escapeHtml(title)}</b></div><section class="category-section standalone category-section--with-views"><div class="category-heading"><h1>${escapeHtml(title)}</h1></div><div class="topic-table">${items.map(topicRow).join('')}</div></section>`;
 
-export const forumTemplate = (
-  forum,
-  { isAuthenticated = false, isAdmin = false } = {},
-) => {
-  const sectionHref = forum.sectionId
-    ? `#/section/${forum.sectionId}`
-    : '#/';
-  const sectionCrumb = forum.section
-    ? `<a href="${sectionHref}">${escapeHtml(forum.section)}</a><span>›</span>`
-    : '';
-  const description = forum.description
-    ? `<div class="forum-page__description">${escapeHtml(forum.description)}</div>`
-    : '<div class="forum-page__description"></div>';
-  const newTopicButton = isAuthenticated
-    ? '<button type="button" class="button" data-action="open-new-topic">Новая тема</button>'
-    : '<a class="button" href="#" data-action="login">Новая тема</a>';
-  const visibilityBtn = forum.canManage
-    ? `<button
-        type="button"
-        class="button button--soft"
-        data-action="toggle-category-visibility"
-        data-restricted="${forum.isRestricted ? '1' : '0'}"
-      >${forum.isRestricted ? 'Открыть' : 'Скрыть'}</button>`
-    : '';
+function newTopicFormMarkup(categoryId, { isAdmin = false, id = '' } = {}) {
   const adminTopicFields = isAdmin
     ? `<label class="acl-toggle">
         <input
@@ -1131,8 +1140,7 @@ export const forumTemplate = (
         ></ul>
       </div>`
     : '';
-  const newTopicForm = isAuthenticated
-    ? `<form class="compose new-topic-form" data-new-topic-form data-category-id="${forum.id}">
+  return `<form class="compose new-topic-form" data-new-topic-form data-category-id="${categoryId}"${id ? ` id="${id}"` : ''}>
         <label class="compose__field">
           <span class="compose__label">Название темы</span>
           <input
@@ -1142,6 +1150,15 @@ export const forumTemplate = (
             maxlength="200"
             placeholder="О чём эта тема?"
           >
+        </label>
+        <label class="compose__field">
+          <span class="compose__label">Описание <small>(необязательно)</small></span>
+          <textarea
+            name="description"
+            rows="2"
+            maxlength="2000"
+            placeholder="Коротко: о чём тема"
+          ></textarea>
         </label>
         <div class="compose__field">
           <span class="compose__label">Первое сообщение</span>
@@ -1161,7 +1178,35 @@ export const forumTemplate = (
           >Отмена</button>
         </div>
         <p class="compose__error" data-error hidden></p>
-      </form>`
+      </form>`;
+}
+
+export const forumTemplate = (
+  forum,
+  { isAuthenticated = false, isAdmin = false } = {},
+) => {
+  const sectionHref = forum.sectionId
+    ? `#/section/${forum.sectionId}`
+    : '#/';
+  const sectionCrumb = forum.section
+    ? `<a href="${sectionHref}">${escapeHtml(forum.section)}</a><span>›</span>`
+    : '';
+  const description = forum.description
+    ? `<div class="forum-page__description">${escapeHtml(forum.description)}</div>`
+    : '<div class="forum-page__description"></div>';
+  const newTopicButton = isAuthenticated
+    ? '<button type="button" class="button" data-action="open-new-topic">Новая тема</button>'
+    : '<a class="button" href="#" data-action="login">Новая тема</a>';
+  const visibilityBtn = forum.canManage
+    ? `<button
+        type="button"
+        class="button button--soft"
+        data-action="toggle-category-visibility"
+        data-restricted="${forum.isRestricted ? '1' : '0'}"
+      >${forum.isRestricted ? 'Открыть' : 'Скрыть'}</button>`
+    : '';
+  const newTopicForm = isAuthenticated
+    ? newTopicFormMarkup(forum.id, { isAdmin })
     : '';
   const meta = `<div class="forum-page__meta">
       ${description}

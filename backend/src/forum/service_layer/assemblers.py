@@ -1,6 +1,7 @@
 """Сборка response-схем из ORM-моделей."""
 
 from datetime import datetime, timedelta
+import html
 import math
 import uuid
 
@@ -122,6 +123,7 @@ def build_topic_summary(
     *,
     posts_count: int = 0,
     last_post: Post | None = None,
+    first_post: Post | None = None,
 ) -> TopicSummaryResponse:
     """
     Строка темы для списков.
@@ -150,7 +152,37 @@ def build_topic_summary(
         posts_count=posts_count,
         views_count=topic.views_count,
         last_post=build_last_post(topic, last_post),
+        author=(
+            build_author(first_post.author)
+            if first_post is not None and first_post.author is not None
+            else None
+        ),
+        first_post=(
+            first_post_excerpt(first_post.body)
+            if first_post is not None
+            else None
+        ),
     )
+
+
+FIRST_POST_EXCERPT_LENGTH = 400
+
+
+def first_post_excerpt(body: str) -> str:
+    """
+    Плоский текст начала сообщения для карточки темы.
+
+    Args:
+        body: HTML тела сообщения.
+
+    Returns:
+        Текст без тегов и HTML-сущностей, не длиннее
+        FIRST_POST_EXCERPT_LENGTH (с многоточием при обрезке).
+    """
+    text = html.unescape(strip_message_tags(body))
+    if len(text) <= FIRST_POST_EXCERPT_LENGTH:
+        return text
+    return text[:FIRST_POST_EXCERPT_LENGTH].rstrip() + '…'
 
 
 def build_section_response(

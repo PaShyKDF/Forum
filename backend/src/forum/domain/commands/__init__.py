@@ -17,6 +17,7 @@ from .categories import (
     GetCategoriesCommand,
     GetCategoryByIdCommand,
     GetHomeCommand,
+    GetHomeFeedCommand,
     UpdateCategoryTitleCommand,
 )
 from .chats import (
@@ -85,6 +86,7 @@ __all__ = [
     'GetCategoryMembersCommand',
     'GetChatMessagesCommand',
     'GetHomeCommand',
+    'GetHomeFeedCommand',
     'GetMyChatsCommand',
     'GetMyNotificationsCommand',
     'GetOrCreateDirectChatCommand',

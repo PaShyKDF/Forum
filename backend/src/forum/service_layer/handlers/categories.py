@@ -11,8 +11,11 @@ from forum.domain.schemas.categories import (
     CategoryDetailResponse,
     CategoryResponse,
     CreateCategoryResponse,
+    HomeFeedResponse,
     HomeResponse,
     SectionDetailResponse,
+    SectionTopicsResponse,
+    TopicSummaryResponse,
     UpdateCategoryTitleResponse,
 )
 from forum.service_layer import unit_of_work
@@ -143,6 +146,126 @@ async def handle_get_home_command(
         regular_details,
         community_members_count=community_members_count,
         today_active_members_count=today_active_members_count,
+    )
+
+
+def _by_interest(item: TopicSummaryResponse) -> tuple:
+    """Ключ сортировки: больше просмотров, затем свежее активность."""
+    last = item.last_post.created_at.timestamp() if item.last_post else 0
+    return (-item.views_count, -last)
+
+
+async def _build_section_topics(
+    uow: unit_of_work.AbstractUnitOfWork,
+    section: Section,
+    *,
+    user_uid,
+    is_admin: bool,
+) -> SectionTopicsResponse:
+    """
+    Раздел с видимыми темами всех его категорий.
+
+    Args:
+        uow: Unit of Work текущего запроса.
+        section: ORM Section.
+        user_uid: uid зрителя или None для гостя.
+        is_admin: Флаг администратора форума.
+
+    Returns:
+        SectionTopicsResponse: темы по просмотрам и категория
+        для новых тем (первая видимая по position).
+    """
+    categories = await uow.category_repository.list_filtered(
+        section_id=section.id,
+    )
+    categories = await filter_visible_categories(
+        uow,
+        categories,
+        user_uid=user_uid,
+        is_admin=is_admin,
+    )
+    topics = []
+    for category in categories:
+        topics.extend(
+            await uow.topic_repository.list_filtered(
+                category_id=category.id,
+            ),
+        )
+    topics = await filter_visible_topics(
+        uow,
+        topics,
+        user_uid=user_uid,
+        is_admin=is_admin,
+    )
+    summaries = await build_topic_summaries(uow, topics)
+    if is_admin:
+        for item in summaries:
+            item.can_manage = True
+    summaries.sort(key=_by_interest)
+    return SectionTopicsResponse(
+        id=section.id,
+        title=section.title,
+        default_category_id=categories[0].id if categories else None,
+        topics=summaries,
+    )
+
+
+@log
+async def handle_get_home_feed_command(
+    command: commands.GetHomeFeedCommand,
+    uow: unit_of_work.AbstractUnitOfWork,
+) -> HomeFeedResponse:
+    """
+    Главная без категорий: разделы с темами и популярные темы.
+
+    Популярные — темы обычных разделов по просмотрам; темы
+    специальных разделов и темы с is_topic=True туда не попадают.
+
+    Args:
+        command: uid зрителя и флаг is_admin.
+        uow: Unit of Work текущего запроса.
+
+    Returns:
+        HomeFeedResponse.
+    """
+    viewer = {
+        'user_uid': command.current_user_uid,
+        'is_admin': command.is_admin,
+    }
+    special = [
+        await _build_section_topics(uow, section, **viewer)
+        for section in await uow.section_repository.list_filtered(
+            is_topic=True,
+        )
+    ]
+    regular = [
+        await _build_section_topics(uow, section, **viewer)
+        for section in await uow.section_repository.list_filtered(
+            is_topic=False,
+        )
+    ]
+    # shortcut: популярные без лимита, при сотнях тем добавить limit/пагинацию.
+    popular = sorted(
+        (
+            topic
+            for section in regular
+            for topic in section.topics
+            if not topic.is_topic
+        ),
+        key=_by_interest,
+    )
+    return HomeFeedResponse(
+        special_sections=special,
+        sections=regular,
+        popular_topics=popular,
+        community_members_count=(
+            await uow.user_repository.count_active_users()
+        ),
+        today_active_members_count=(
+            await uow.user_repository.count_active_since(
+                moscow_today_start_utc(),
+            )
+        ),
     )
 
 

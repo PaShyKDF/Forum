@@ -306,6 +306,38 @@ class TopicRepository(SQLAlchemyRepository[Topic, int]):
         posts = list(result.scalars().unique().all())
         return {post.topic_id: post for post in posts}
 
+    async def get_first_posts(
+        self,
+        topic_ids: list[int],
+    ) -> dict[int, Post]:
+        """
+        Стартовое активное сообщение по каждой теме.
+
+        Args:
+            topic_ids: список ID тем.
+
+        Returns:
+            Словарь topic_id → стартовый Post (с author).
+            Пустой dict при пустом topic_ids.
+        """
+        if not topic_ids:
+            return {}
+
+        stmt = (
+            select(Post)
+            .where(
+                Post.topic_id.in_(topic_ids),
+                Post.is_topic_starter.is_(True),
+                Post.is_active.is_(True),
+            )
+            .options(selectinload(Post.author))
+            .distinct(Post.topic_id)
+            .order_by(Post.topic_id, Post.created_at.asc())
+        )
+        result = await self.session.execute(stmt)
+        posts = list(result.scalars().unique().all())
+        return {post.topic_id: post for post in posts}
+
     async def get_last_created_at_by_author(
         self,
         author_id: uuid.UUID,

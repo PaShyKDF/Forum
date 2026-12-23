@@ -39,6 +39,15 @@ const mapTopicRow = (topic) => ({
   isClosed: Boolean(topic.is_closed),
   isPinned: Boolean(topic.is_pinned),
   canManage: Boolean(topic.can_manage),
+  author: topic.author
+    ? {
+        uid: topic.author.uid,
+        name: topic.author.display_name,
+        initials: topic.author.initials,
+        avatarUrl: topic.author.avatar_url || null,
+      }
+    : null,
+  firstPost: topic.first_post || '',
   lastPost: topic.last_post
     ? {
         title: topic.last_post.title,
@@ -95,14 +104,6 @@ const mapAccessMember = (member) => ({
   displayName: member.display_name,
   initials: member.initials,
   avatarUrl: member.avatar_url || null,
-});
-
-const mapSectionWithCategories = (section) => ({
-  id: section.id,
-  title: section.title,
-  position: section.position ?? 99,
-  isTopic: Boolean(section.is_topic),
-  categories: (section.categories || []).map(mapCategoryRow),
 });
 
 const mapQuotedPost = (quoted) => {
@@ -192,20 +193,20 @@ async function request(path, options = {}) {
 }
 
 export const forumApi = {
-  async getHome() {
-    const home = await request('/api/home');
-    const special = (home.special_sections || []).map(
-      mapSectionWithCategories,
-    );
-    const regular = (home.sections || []).map(
-      mapSectionWithCategories,
-    );
+  async getHomeFeed() {
+    const feed = await request('/api/home/feed');
+    const mapSection = (section) => ({
+      id: section.id,
+      title: section.title,
+      defaultCategoryId: section.default_category_id ?? null,
+      topics: (section.topics || []).map(mapTopicRow),
+    });
     return {
-      sections: [...special, ...regular],
-      communityMembersCount:
-        home.community_members_count ?? 0,
-      todayActiveMembersCount:
-        home.today_active_members_count ?? 0,
+      specialSections: (feed.special_sections || []).map(mapSection),
+      sections: (feed.sections || []).map(mapSection),
+      popularTopics: (feed.popular_topics || []).map(mapTopicRow),
+      communityMembersCount: feed.community_members_count ?? 0,
+      todayActiveMembersCount: feed.today_active_members_count ?? 0,
     };
   },
 

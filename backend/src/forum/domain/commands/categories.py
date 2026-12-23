@@ -13,6 +13,14 @@ class GetHomeCommand(Command):
 
 
 @dataclass
+class GetHomeFeedCommand(Command):
+    """Команда главной без категорий: разделы с темами."""
+
+    current_user_uid: uuid.UUID | None = None
+    is_admin: bool = False
+
+
+@dataclass
 class GetCategoriesCommand(Command):
     """Команда списка категорий с фильтром section_id."""
 

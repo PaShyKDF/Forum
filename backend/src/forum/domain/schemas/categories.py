@@ -89,6 +89,14 @@ class TopicSummaryResponse(BaseSchema):
         None,
         description='Последнее сообщение',
     )
+    author: AuthorResponse | None = Field(
+        None,
+        description='Автор темы',
+    )
+    first_post: str | None = Field(
+        None,
+        description='Начало стартового сообщения (плоский текст)',
+    )
 
 
 class CategoryResponse(BaseSchema):
@@ -176,6 +184,43 @@ class SectionDetailResponse(BaseSchema):
         default_factory=list,
         description='Категории раздела',
     )
+
+
+class SectionTopicsResponse(BaseSchema):
+    """Раздел с темами (без уровня категорий) для карточек."""
+
+    id: int = Field(..., description='ID раздела')
+    title: str = Field(..., description='Название')
+    default_category_id: int | None = Field(
+        None,
+        description=(
+            'Категория, куда пока сохраняются новые темы раздела '
+            '(первая по position)'
+        ),
+    )
+    topics: list[TopicSummaryResponse] = Field(
+        default_factory=list,
+        description='Темы раздела по просмотрам',
+    )
+
+
+class HomeFeedResponse(BaseSchema):
+    """Главная без категорий: разделы с темами и популярные темы."""
+
+    special_sections: list[SectionTopicsResponse] = Field(
+        default_factory=list,
+        description='Специальные разделы',
+    )
+    sections: list[SectionTopicsResponse] = Field(
+        default_factory=list,
+        description='Обычные разделы',
+    )
+    popular_topics: list[TopicSummaryResponse] = Field(
+        default_factory=list,
+        description='Темы обычных разделов по просмотрам',
+    )
+    community_members_count: int = Field(0, ge=0)
+    today_active_members_count: int = Field(0, ge=0)
 
 
 class HomeResponse(BaseSchema):

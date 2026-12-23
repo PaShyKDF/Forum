@@ -19,6 +19,7 @@ from forum.service_layer.handlers.categories import (
     handle_get_categories_command,
     handle_get_category_by_id_command,
     handle_get_home_command,
+    handle_get_home_feed_command,
     handle_update_category_title_command,
 )
 from forum.service_layer.handlers.chats import (
@@ -107,6 +108,7 @@ def get_command_handlers() -> dict[
             handle_track_guest_visit_command
         ),
         commands.GetHomeCommand: handle_get_home_command,
+        commands.GetHomeFeedCommand: handle_get_home_feed_command,
         commands.GetSectionsCommand: (
             handle_get_sections_command
         ),

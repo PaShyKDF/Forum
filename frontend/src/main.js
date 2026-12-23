@@ -10,6 +10,7 @@ import {
   contactTemplate,
   forumTemplate,
   homeTemplate,
+  sectionsTemplate,
   listTemplate,
   notFoundTemplate,
   paginationTemplate,
@@ -93,7 +94,12 @@ function startChatPolling(chatId) {
 
 const routes = {
   '/': async () =>
-    homeTemplate(await forumApi.getHome(), {
+    homeTemplate(await forumApi.getHomeFeed(), {
+      isAuthenticated: Boolean(currentUser),
+      isAdmin: Boolean(currentUser?.is_admin),
+    }),
+  '/sections': async () =>
+    sectionsTemplate(await forumApi.getHomeFeed(), {
       isAuthenticated: Boolean(currentUser),
       isAdmin: Boolean(currentUser?.is_admin),
     }),
@@ -1263,12 +1269,19 @@ async function handleTopicClick(event) {
   }
 }
 
-function setNewTopicFormVisible(visible) {
-  const form = document.querySelector('[data-new-topic-form]');
+function setNewTopicFormVisible(
+  visible,
+  form = document.querySelector('[data-new-topic-form]'),
+) {
   if (!form) {
     return;
   }
   form.classList.toggle('is-open', visible);
+  if (form.id) {
+    document
+      .querySelector(`[aria-controls="${form.id}"]`)
+      ?.setAttribute('aria-expanded', String(visible));
+  }
   if (visible) {
     initRichTextEditor(form);
     form.querySelector('[name="title"]')?.focus();
@@ -1294,6 +1307,21 @@ function setNewTopicFormVisible(visible) {
       results.hidden = true;
       results.innerHTML = '';
     }
+  }
+}
+
+// Поле поиска по разделу: пока только показ/скрытие, без логики поиска.
+function setSectionSearchVisible(section, visible) {
+  const box = section?.querySelector('.topic-section__search');
+  if (!box) {
+    return;
+  }
+  box.hidden = !visible;
+  section
+    .querySelector('[data-action="toggle-section-search"]')
+    ?.setAttribute('aria-expanded', String(visible));
+  if (visible) {
+    box.querySelector('input')?.focus();
   }
 }
 
@@ -1528,7 +1556,33 @@ async function handleForumClick(event) {
     return;
   }
   if (action === 'cancel-new-topic') {
-    setNewTopicFormVisible(false);
+    setNewTopicFormVisible(
+      false,
+      actionBtn.closest('[data-new-topic-form]'),
+    );
+    return;
+  }
+  if (action === 'open-section-topic') {
+    if (!currentUser) {
+      location.href = authApi.startUrl(location.hash || '#/');
+      return;
+    }
+    const section = actionBtn.closest('[data-section-block]');
+    const form = section?.querySelector('[data-new-topic-form]');
+    const open = !form?.classList.contains('is-open');
+    setSectionSearchVisible(section, false);
+    setNewTopicFormVisible(open, form);
+    return;
+  }
+  if (action === 'toggle-section-search') {
+    const section = actionBtn.closest('[data-section-block]');
+    const box = section?.querySelector('.topic-section__search');
+    const open = Boolean(box?.hidden);
+    const form = section?.querySelector('[data-new-topic-form].is-open');
+    if (open && form) {
+      setNewTopicFormVisible(false, form);
+    }
+    setSectionSearchVisible(section, open);
     return;
   }
   if (action === 'open-new-category') {
@@ -1821,6 +1875,9 @@ async function handleForumSubmit(event) {
     form.querySelector('[name="title"]')?.value?.trim()
     || '';
   const body = readRichBody(form);
+  const description =
+    form.querySelector('[name="description"]')?.value?.trim()
+    || '';
   if (!title) {
     showError(form, 'Введите название темы');
     return;
@@ -1849,6 +1906,7 @@ async function handleForumSubmit(event) {
     const created = await forumApi.createTopic(categoryId, {
       title,
       body,
+      description,
       isRestricted,
       isClosed,
       allowedUserUids,
