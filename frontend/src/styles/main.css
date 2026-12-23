@@ -2201,8 +2201,6 @@ body{background:var(--page);font-family:var(--font-ui)}
 
 /* Главная: компактная шапка и вкладки ленты вместо hero и карточек */
 .home-bar{position:relative;isolation:isolate;text-align:center;padding:40px 16px 36px;margin-bottom:12px}
-/* шум сглаживает ступеньки (banding) бледного градиента */
-.home-bar:before{content:'';position:absolute;inset:-30px 0;z-index:-1;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.05'/%3E%3C/svg%3E"),radial-gradient(closest-side,rgba(72,150,112,.11),rgba(72,150,112,.07) 40%,rgba(72,150,112,.03) 70%,transparent);-webkit-mask:radial-gradient(closest-side,#000 50%,transparent);mask:radial-gradient(closest-side,#000 50%,transparent)}
 .home-bar h1{position:relative;margin:0 auto;max-width:900px;text-wrap:balance;font:800 clamp(26px,3.4vw,40px)/1.15 var(--font-ui);letter-spacing:-.5px;color:var(--forest)}
 .home-bar .home-bar__text{position:relative;margin:14px auto 0;max-width:680px;text-wrap:pretty;color:#4f6459;font-size:16px;line-height:1.6}
 .home-bar .home-bar__stats{position:relative;display:inline-block;margin:22px 0 0;padding:6px 14px;border-radius:999px;background:rgba(255,255,255,.7);box-shadow:0 1px 2px rgba(24,60,48,.06);color:var(--muted);font-size:13px}
@@ -2218,4 +2216,29 @@ body{background:var(--page);font-family:var(--font-ui)}
   .home-bar{padding:28px 4px 24px}
   .home-bar .home-bar__text{font-size:14px}
   .feed-tabs a{padding:9px 11px;font-size:13px}
+}
+
+/* Единый фон сайта: шапка и подвал — матовое стекло поверх той же картинки */
+:root{--muted:#54655c;--glass:rgba(250,253,250,.6);--glass-line:rgba(255,255,255,.55)}
+/* отдельный fixed-слой: background-attachment:fixed не работает в iOS Safari */
+body::before{content:'';position:fixed;top:0;left:0;right:0;height:100vh;height:100lvh;z-index:-1;pointer-events:none;background:linear-gradient(90deg,rgba(250,253,250,.08),rgba(250,253,250,.55) 32% 68%,rgba(250,253,250,.08)),url("../assets/background.jpg") center/cover no-repeat}
+.site-header,.site-footer,.topic-sticky{background:var(--glass);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3)}
+.site-header,.topic-sticky{border-bottom-color:var(--glass-line)}
+.main-nav a{color:#2f4a3e}
+.site-footer{border-top:1px solid var(--glass-line);color:#2f4a3e}
+.site-footer a,.site-footer .brand--footer{color:var(--forest)}
+.site-footer a:hover{color:var(--green)}
+.site-footer .brand small{color:#3f5c4f}
+.footer__copyright{border-top-color:rgba(23,63,53,.14);color:#3f5c4f}
+.home-bar .home-bar__text{color:#34493f}
+.topic-section__tool{color:#4f6b5d}
+.topic-card{background:rgba(255,255,255,.9);border-color:rgba(255,255,255,.7);box-shadow:0 6px 22px rgba(24,60,48,.1)}
+/* Текст, который лежал прямо на странице, получает подложку */
+.topic-page__head,.rules-page{background:rgba(255,255,255,.78);border:1px solid var(--glass-line);border-radius:16px;box-shadow:0 6px 22px rgba(24,60,48,.08)}
+.topic-page__head{padding:20px 26px}
+.rules-page{padding:32px 36px}
+.breadcrumbs,.breadcrumbs a{color:#3f5c4f}
+@media (max-width:760px){
+  .topic-page__head{padding:16px}
+  .rules-page{padding:22px 18px}
 }
