@@ -2001,3 +2001,11 @@ body::before{content:'';position:fixed;top:0;left:0;right:0;height:100vh;height:
   .topic-page__head{padding:16px}
   .rules-page{padding:22px 18px}
 }
+/* Шапка вошедшего на телефоне: всё не помещается в строку, от названия остаётся логотип */
+@media (max-width:520px){
+  .header__row:has(.header-user:not([hidden])) .brand>span:last-child{display:none}
+  .header__actions,.header-user,.header-user__name{min-width:0}
+  .header-notify,.menu-button,.header-user__logout{flex:none}
+}
+@media (min-width:761px) and (max-width:900px){.header__row,.main-nav{gap:16px}}
+@media (max-width:760px){.header__actions{margin-left:auto}}
