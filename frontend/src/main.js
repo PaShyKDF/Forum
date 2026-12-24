@@ -12,6 +12,7 @@ import {
   homeTemplate,
   categoriesTemplate,
   listTemplate,
+  sideCategoriesTemplate,
   notFoundTemplate,
   paginationTemplate,
   postCardTemplate,
@@ -106,13 +107,11 @@ const routes = {
     listTemplate(
       'Активные темы',
       await forumApi.getTopics('active'),
-      { tab: 'active', isAuthenticated: Boolean(currentUser) },
     ),
   '/participated': async () =>
     listTemplate(
       'С вашим участием',
       await forumApi.getTopics('participated'),
-      { tab: 'participated', isAuthenticated: Boolean(currentUser) },
     ),
   '/search': async () => listTemplate('Поиск по форуму', []),
   '/profile': async () =>
@@ -1571,6 +1570,7 @@ async function handleForumClick(event) {
     actionBtn.disabled = true;
     try {
       await forumApi.updateCategoryTitle(categoryId, title);
+      void refreshSideCategories();
       await render();
     } catch (error) {
       showError(form, error.message);
@@ -1755,6 +1755,7 @@ async function handleNewCategorySubmit(event) {
   }
   try {
     await forumApi.createCategory({ title, isTopic });
+    void refreshSideCategories();
     setNewCategoryFormVisible(form, false);
     await render();
   } catch (error) {
@@ -2419,6 +2420,7 @@ async function render() {
     `;
   } finally {
     app.classList.remove('is-loading');
+    markSideLink();
     updateHeaderAuth();
     if (currentUser) {
       void refreshNotifications();
@@ -2527,18 +2529,65 @@ if (notifyPanel) {
   });
 }
 
+// Боковое меню: на широком экране сворачивается, на узком выезжает поверх страницы.
+const sideToggle = document.querySelector('.side-toggle');
+const narrowScreen = window.matchMedia('(max-width:1000px)');
+const root = document.documentElement;
+
+function syncSideToggle() {
+  sideToggle.setAttribute(
+    'aria-expanded',
+    narrowScreen.matches
+      ? root.classList.contains('side-open')
+      : !root.classList.contains('side-closed'),
+  );
+}
+
+function closeSideDrawer() {
+  root.classList.remove('side-open');
+  syncSideToggle();
+}
+
+sideToggle.addEventListener('click', () => {
+  if (narrowScreen.matches) {
+    root.classList.toggle('side-open');
+  } else {
+    const closed = root.classList.toggle('side-closed');
+    localStorage.setItem('side-closed', closed ? '1' : '');
+  }
+  syncSideToggle();
+});
+narrowScreen.addEventListener('change', closeSideDrawer);
+syncSideToggle();
 document
-  .querySelector('.menu-button')
-  .addEventListener('click', (event) => {
-    event.currentTarget.classList.toggle('is-open');
-    event.currentTarget.setAttribute(
-      'aria-expanded',
-      event.currentTarget.classList.contains('is-open'),
-    );
-    document
-      .querySelector('.main-nav')
-      .classList.toggle('is-open');
+  .querySelector('[data-side-close]')
+  .addEventListener('click', closeSideDrawer);
+
+async function refreshSideCategories() {
+  try {
+    document.querySelector('[data-side-categories]').innerHTML =
+      sideCategoriesTemplate(await forumApi.getCategories());
+    markSideLink();
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Подсвечивает текущую страницу; для темы — её категорию из «крошек».
+function markSideLink() {
+  const path = currentPath().replace(/^\/chats\/.*/, '/chats');
+  const crumb = path.startsWith('/topic/')
+    ? app.querySelector('.breadcrumbs a[href^="/category/"]')
+    : null;
+  const current = crumb?.getAttribute('href') ?? path;
+  document.querySelectorAll('.side a').forEach((link) => {
+    if (link.getAttribute('href') === current) {
+      link.setAttribute('aria-current', 'page');
+    } else {
+      link.removeAttribute('aria-current');
+    }
   });
+}
 
 document.addEventListener('click', (event) => {
   const link = event.target.closest('a[href^="/"]');
@@ -2551,6 +2600,7 @@ document.addEventListener('click', (event) => {
     && !(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
   ) {
     event.preventDefault();
+    closeSideDrawer();
     void navigate(link.getAttribute('href'));
   }
   const notifyRoot = document.querySelector('.header-notify');
@@ -2672,6 +2722,7 @@ document.addEventListener('click', (event) => {
 });
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
+    closeSideDrawer();
     closeTopicMenus();
   }
 });
@@ -2680,5 +2731,6 @@ void (async () => {
   upgradeHashUrl();
   applyLoginNotice();
   await refreshSession();
+  void refreshSideCategories();
   await render();
 })();

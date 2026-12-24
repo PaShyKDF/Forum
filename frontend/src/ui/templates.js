@@ -410,23 +410,6 @@ const HOME_POPULAR_TITLE = 'Популярные темы';
 const HOME_WELCOME_TEXT =
   'Мировоззренческий форум, посвящённый изучению и обсуждению теории и практики случайных событий и их связи между собой, болезней, религий и течений.';
 
-const FEED_TABS = [
-  ['home', '/', 'Главная'],
-  ['categories', '/categories', 'Категории'],
-  ['active', '/active', 'Активные'],
-  ['participated', '/participated', 'С моим участием'],
-];
-
-const feedTabs = (current, isAuthenticated) =>
-  `<nav class="feed-tabs" aria-label="Лента форума">${FEED_TABS.filter(
-    ([id]) => id !== 'participated' || isAuthenticated,
-  )
-    .map(
-      ([id, href, label]) =>
-        `<a href="${href}"${id === current ? ' aria-current="page"' : ''}>${label}</a>`,
-    )
-    .join('')}</nav>`;
-
 // Карточка темы: название, описание, автор, начало первого сообщения, счётчики.
 function topicCard(item) {
   const href = `/topic/${item.id}`;
@@ -512,7 +495,7 @@ export const homeTemplate = (
   const popularBlock = popular.length
     ? `<section class="topic-section"><div class="topic-section__head"><h2>${HOME_POPULAR_TITLE}</h2></div>${topicCards(popular, '')}</section>`
     : '';
-  return `${homeWelcome(feed)}${feedTabs('home', isAuthenticated)}${special}${popularBlock}`;
+  return `${homeWelcome(feed)}${special}${popularBlock}`;
 };
 
 // «Категории»: все категории подряд, специальные первыми, без групповых подписей.
@@ -522,12 +505,23 @@ export const categoriesTemplate = (
 ) => {
   const categories = [...(feed.specialCategories || []), ...(feed.categories || [])];
   const adminTools = isAdmin ? homeAdminToolsMarkup() : '';
-  return `${feedTabs('categories', isAuthenticated)}${adminTools}${
+  return `${adminTools}${
     categories
       .map((category) => categoryTopicsBlock(category, { isAuthenticated, isAdmin }))
       .join('') || '<p class="replies__empty topic-cards__empty">Категорий пока нет</p>'
   }`;
 };
+
+// Цвет метки категории в меню: по номеру, чтобы не менялся при перестановке.
+const CATEGORY_COLORS = ['#d6604d', '#246451', '#e0a030', '#c76b98', '#4f9d69', '#3f8fc0', '#8a6cc4', '#a97142', '#2fa39a', '#8d99a6'];
+
+export const sideCategoriesTemplate = (categories) =>
+  categories
+    .map(
+      ({ id, title }) =>
+        `<a href="/category/${id}"><i style="background:${CATEGORY_COLORS[id % CATEGORY_COLORS.length]}"></i><span>${escapeHtml(title)}</span></a>`,
+    )
+    .join('');
 
 export const categoryTemplate = (category, options = {}) =>
   `<div class="breadcrumbs"><a href="/">Форум</a><span>›</span><a href="/categories">Категории</a><span>›</span><b>${escapeHtml(category.title)}</b></div>${categoryTopicsBlock(category, { ...options, heading: 'h1' })}`;
@@ -782,8 +776,8 @@ export const topicTemplate = (
     </section>`;
 };
 
-export const listTemplate = (title, items, { tab, isAuthenticated = false } = {}) =>
-  `${feedTabs(tab, isAuthenticated)}<section class="topic-section"><div class="topic-section__head"><h1>${escapeHtml(title)}</h1></div>${topicCards(items, 'Тем пока нет')}</section>`;
+export const listTemplate = (title, items) =>
+  `<section class="topic-section"><div class="topic-section__head"><h1>${escapeHtml(title)}</h1></div>${topicCards(items, 'Тем пока нет')}</section>`;
 
 function newTopicFormMarkup(categoryId, { isAdmin = false, id = '' } = {}) {
   const adminTopicFields = isAdmin

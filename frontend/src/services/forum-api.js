@@ -166,6 +166,14 @@ async function request(path, options = {}) {
 }
 
 export const forumApi = {
+  // Порядок как на странице «Категории»: сначала специальные.
+  async getCategories() {
+    const categories = await request('/api/categories');
+    return categories.sort(
+      (a, b) => b.is_topic - a.is_topic || a.position - b.position,
+    );
+  },
+
   async getHomeFeed() {
     const feed = await request('/api/home/feed');
     return {
