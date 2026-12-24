@@ -1824,7 +1824,7 @@ body{background:var(--page);font-family:var(--font-ui)}
 .posts{display:grid;gap:14px}
 .post{background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 2px 10px rgba(24,60,48,.05);transition:background-color .15s,box-shadow .15s}
 .post:hover{background:#fcfefc;box-shadow:0 8px 24px rgba(24,60,48,.08)}
-.post--starter{background:linear-gradient(180deg,#eff7f1,#fff 75%);border-color:#cfe2d5}
+.post--starter,.post--starter:hover{background:linear-gradient(180deg,#eff7f1,#fff 75%);border-color:#cfe2d5}
 .post--starter .post__text{font-size:17px}
 /* Текст: крупнее и не шире ~70 символов */
 .post__text{font-size:15.5px;line-height:1.7;max-width:70ch;color:#2b4038}
