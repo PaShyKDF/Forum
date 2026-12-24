@@ -1,4 +1,4 @@
-"""Проверки доступа к категориям и темам."""
+"""Проверки доступа к темам."""
 
 import uuid
 
@@ -8,51 +8,6 @@ from forum.domain.exceptions import (
 )
 from forum.domain.models import Category, Topic
 from forum.service_layer import unit_of_work
-
-
-async def can_read_category(
-    uow: unit_of_work.AbstractUnitOfWork,
-    category: Category,
-    *,
-    user_uid: uuid.UUID | None,
-    is_admin: bool = False,
-) -> bool:
-    """
-    Проверяет, видна ли категория пользователю.
-
-    Админ видит всё. Открытая категория видна всем.
-    Скрытая — по ACL категории или любой темы внутри.
-
-    Args:
-        uow: Unit of Work с репозиторием ACL.
-        category: Загруженная модель категории.
-        user_uid: UID текущего пользователя или None
-            для гостя.
-        is_admin: True, если роль форум-админа.
-
-    Returns:
-        True, если категорию можно показать.
-    """
-    if not category.is_active:
-        return False
-    if is_admin:
-        return True
-    if not category.is_restricted:
-        return True
-    if user_uid is None:
-        return False
-    if await uow.content_acl_repository.user_has_category_access(
-        category.id,
-        user_uid,
-    ):
-        return True
-    return await (
-        uow.content_acl_repository
-        .user_has_any_topic_access_in_category(
-            category.id,
-            user_uid,
-        )
-    )
 
 
 async def can_read_topic(
@@ -66,14 +21,14 @@ async def can_read_topic(
     """
     Проверяет, видна ли тема пользователю.
 
-    Учитывает is_restricted категории и темы, а также
-    personal whitelist (topic ACL vs category ACL).
+    Открытая тема активной категории видна всем,
+    скрытая — только допущенным (whitelist темы).
 
     Args:
         uow: Unit of Work с репозиториями.
         topic: Загруженная модель темы.
-        category: Родительская категория, если уже
-            известна (избегает lazy-load).
+        category: Категория темы, если уже известна
+            (избегает lazy-load).
         user_uid: UID текущего пользователя или None.
         is_admin: True, если роль форум-админа.
 
@@ -93,81 +48,37 @@ async def can_read_topic(
     if parent is None or not parent.is_active:
         return False
 
-    has_category_acl = False
-    has_topic_acl = False
-    has_any_topic_acl = False
-    if user_uid is not None:
-        has_category_acl = await (
-            uow.content_acl_repository.user_has_category_access(
-                parent.id,
-                user_uid,
-            )
-        )
-        has_topic_acl = await (
-            uow.content_acl_repository.user_has_topic_access(
-                topic.id,
-                user_uid,
-            )
-        )
-        has_any_topic_acl = await (
-            uow.content_acl_repository
-            .user_has_any_topic_access_in_category(
-                parent.id,
-                user_uid,
-            )
-        )
-
-    # Скрытая категория:
-    # - только category ACL → все темы;
-    # - есть topic ACL (даже вместе с category) → только
-    #   темы из personal whitelist.
-    if parent.is_restricted:
-        if has_any_topic_acl:
-            return has_topic_acl
-        return has_category_acl
-
-    # Открытая категория: скрытая тема — по whitelist.
     if not topic.is_restricted:
         return True
-    return has_topic_acl
+    if user_uid is None:
+        return False
+    return await uow.content_acl_repository.user_has_topic_access(
+        topic.id,
+        user_uid,
+    )
 
 
-async def require_category_read(
+async def require_category(
     uow: unit_of_work.AbstractUnitOfWork,
     category_id: int,
-    *,
-    user_uid: uuid.UUID | None,
-    is_admin: bool = False,
 ) -> Category:
     """
-    Загружает активную категорию с проверкой доступа.
-
-    При отказе в доступе маскирует 403 как 404.
+    Загружает активную категорию.
 
     Args:
         uow: Unit of Work текущего запроса.
         category_id: ID категории.
-        user_uid: UID пользователя или None.
-        is_admin: True для форум-админа.
 
     Returns:
-        Активная Category, доступная вызывающему.
+        Активная Category.
 
     Raises:
-        EntityNotFoundError: Нет категории или нет доступа.
+        EntityNotFoundError: Категории нет или она неактивна.
     """
     category = await uow.category_repository.get_active_by_id(
         category_id,
     )
     if category is None:
-        raise EntityNotFoundError('Category', category_id)
-    allowed = await can_read_category(
-        uow,
-        category,
-        user_uid=user_uid,
-        is_admin=is_admin,
-    )
-    if not allowed:
         raise EntityNotFoundError('Category', category_id)
     return category
 
@@ -265,39 +176,6 @@ def require_admin(is_admin: bool) -> None:
         )
 
 
-async def filter_visible_categories(
-    uow: unit_of_work.AbstractUnitOfWork,
-    categories: list[Category],
-    *,
-    user_uid: uuid.UUID | None,
-    is_admin: bool = False,
-) -> list[Category]:
-    """
-    Оставляет в списке только видимые категории.
-
-    Args:
-        uow: Unit of Work для ACL-проверок.
-        categories: Исходный список категорий.
-        user_uid: UID пользователя или None.
-        is_admin: Админ видит все категории без фильтра.
-
-    Returns:
-        Подмножество categories, доступное вызывающему.
-    """
-    if is_admin:
-        return categories
-    visible: list[Category] = []
-    for category in categories:
-        if await can_read_category(
-            uow,
-            category,
-            user_uid=user_uid,
-            is_admin=False,
-        ):
-            visible.append(category)
-    return visible
-
-
 async def filter_visible_topics(
     uow: unit_of_work.AbstractUnitOfWork,
     topics: list[Topic],
@@ -317,7 +195,7 @@ async def filter_visible_topics(
         topics: Исходный список тем.
         user_uid: UID пользователя или None.
         is_admin: Админ видит все темы без фильтра.
-        category: Общая родительская категория списка,
+        category: Общая категория списка,
             если все темы из одной.
 
     Returns:

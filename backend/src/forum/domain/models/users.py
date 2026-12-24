@@ -21,10 +21,7 @@ from forum.domain.models.mixins import (
 
 
 if TYPE_CHECKING:
-    from forum.domain.models.content_acl import (
-        CategoryUserAccess,
-        TopicUserAccess,
-    )
+    from forum.domain.models.content_acl import TopicUserAccess
     from forum.domain.models.posts import Post
     from forum.domain.models.topics import Topic
 
@@ -134,12 +131,6 @@ class User(
     posts: Mapped[list['Post']] = relationship(
         back_populates='author',
         foreign_keys='Post.author_id',
-    )
-    category_access_rows: Mapped[list['CategoryUserAccess']] = (
-        relationship(
-            back_populates='user',
-            cascade='all, delete-orphan',
-        )
     )
     topic_access_rows: Mapped[list['TopicUserAccess']] = (
         relationship(

@@ -7,6 +7,9 @@ echo "Запуск Forum API..."
 echo "Ожидание готовности базы данных..."
 sleep 5
 
+echo "Перенос разделов в категории..."
+python -m forum.infrastructure.scripts.merge_sections
+
 echo "Проверка и применение миграций..."
 
 if ! alembic-autogen-check --config forum/alembic.ini 2>/dev/null; then
@@ -20,8 +23,8 @@ alembic -c forum/alembic.ini upgrade head
 
 echo "Миграции применены!"
 
-echo "Проверка раздела «Общий»..."
-python -m forum.infrastructure.scripts.ensure_default_section
+echo "Проверка категории «Общий»..."
+python -m forum.infrastructure.scripts.ensure_default_category
 
 if [[ "${FORUM_MODE}" == "PROD" ]]; then
     echo "Запуск в PRODUCTION режиме..."

@@ -14,7 +14,6 @@ from forum.interfaces.admin.views import (
     DirectChatAdmin,
     DirectMessageAdmin,
     PostAdmin,
-    SectionAdmin,
     SupportTicketAdmin,
     TopicAdmin,
     TopicNotificationAdmin,
@@ -30,7 +29,6 @@ from forum.interfaces.api.routers import (
     home_router,
     notifications_router,
     posts_router,
-    sections_router,
     support_router,
     test_router,
     topics_router,
@@ -76,7 +74,6 @@ app.include_router(auth_router, prefix='/api')
 app.include_router(home_router, prefix='/api')
 app.include_router(contact_router, prefix='/api')
 app.include_router(support_router, prefix='/api')
-app.include_router(sections_router, prefix='/api')
 app.include_router(categories_router, prefix='/api')
 app.include_router(topics_router, prefix='/api')
 app.include_router(posts_router, prefix='/api')
@@ -95,7 +92,6 @@ admin = RuAdmin(
     ),
     templates_dir='forum/interfaces/admin/templates',
 )
-admin.add_view(SectionAdmin)
 admin.add_view(CategoryAdmin)
 admin.add_view(TopicAdmin)
 admin.add_view(TopicViewAdmin)

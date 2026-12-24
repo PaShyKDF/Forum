@@ -7,7 +7,6 @@ const format = (number) => new Intl.NumberFormat('ru-RU').format(number);
 // 1,2 тыс. вместо 1 234 — счётчик в углу карточки остаётся коротким.
 const formatCompact = (number) =>
   new Intl.NumberFormat('ru-RU', { notation: 'compact', maximumFractionDigits: 1 }).format(number);
-const LIST_DESCRIPTION_MAX_LENGTH = 235;
 
 const escapeHtml = (value) =>
   String(value ?? '')
@@ -17,16 +16,8 @@ const escapeHtml = (value) =>
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;');
 
-const truncateDescription = (value, maxLength = LIST_DESCRIPTION_MAX_LENGTH) => {
-  const text = String(value ?? '').trim();
-  if (text.length <= maxLength) {
-    return text;
-  }
-  return `${text.slice(0, maxLength).trimEnd()}...`;
-};
-
 const userProfileHref = (uid) =>
-  uid ? `#/users/${escapeHtml(uid)}` : '';
+  uid ? `/users/${escapeHtml(uid)}` : '';
 
 // Naive datetime из API — UTC без суффикса зоны.
 const parseApiDate = (value) => {
@@ -75,14 +66,6 @@ const timeAgo = (value) => {
 
 const svgIcon = (body) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
-
-const MARK_ICONS = {
-  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
-  bubble: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z"/>',
-  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
-  eyeOff: '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3.2 3.9M6.6 6.6C3.9 8.4 2 12 2 12s4 7 10 7c1.9 0 3.6-.6 5-1.5"/>',
-  pin: '<path d="M12 17v5M8 3h8l-1 6 3 4H6l3-4z"/>',
-};
 
 const POST_ICONS = {
   reply: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 6 6v5"/>',
@@ -140,7 +123,7 @@ const postAction = (action, icon, label) =>
   `<button type="button" class="post-action" data-action="${action}" aria-label="${label}" title="${label}">${svgIcon(POST_ICONS[icon])}</button>`;
 
 // Адрес, по которому main.js откроет тему на нужной странице и прокрутит к сообщению.
-export const postLinkHash = ({ topicId, postId, page = 1, parentId = null, repliesPage = 1 }) => {
+export const postLinkPath = ({ topicId, postId, page = 1, parentId = null, repliesPage = 1 }) => {
   const params = new URLSearchParams({ post: String(postId) });
   if (page > 1) {
     params.set('page', String(page));
@@ -151,52 +134,8 @@ export const postLinkHash = ({ topicId, postId, page = 1, parentId = null, repli
       params.set('rpage', String(repliesPage));
     }
   }
-  return `#/topic/${topicId}?${params.toString()}`;
+  return `/topic/${topicId}?${params.toString()}`;
 };
-
-// Порядок = приоритет: на метке показывается только первое состояние.
-const MARK_BADGES = [
-  ['isClosed', 'lock', 'закрыта, только чтение'],
-  ['isRestricted', 'eyeOff', 'скрыта, видят только допущенные'],
-  ['isPinned', 'pin', 'закреплена'],
-];
-
-const ACTIVITY_LEVELS = new Set(['fresh', 'warm', 'quiet']);
-
-// Метка строки: форма — что это, цвет — активность, значок в углу — особое состояние.
-// Уровень активности считает бэкенд по порогам FORUM_ACTIVITY_*_DAYS из .env.
-function markIcon(item) {
-  const asTopic = item.isTopic || (item.isCategory && item.topics === 1);
-  const createdAt = item.lastPost?.createdAt;
-  const created = createdAt ? parseApiDate(createdAt) : null;
-  const activity = ACTIVITY_LEVELS.has(item.lastPost?.activity)
-    ? item.lastPost.activity
-    : 'quiet';
-  const badge = MARK_BADGES.find(([flag]) => item[flag]);
-  let kind = 'Раздел';
-  if (item.isTopic) {
-    kind = 'Тема';
-  } else if (item.isCategory) {
-    kind = asTopic ? 'Категория с одной темой' : 'Категория';
-  }
-  const label = escapeHtml([
-    kind,
-    badge?.[2],
-    created ? `активность: ${timeAgo(createdAt)}` : 'сообщений пока нет',
-  ].filter(Boolean).join(' · '));
-  const badgeHtml = badge
-    ? `<span class="forum-icon__badge">${svgIcon(MARK_ICONS[badge[1]])}</span>`
-    : '';
-  return `<span class="forum-icon forum-icon--${activity}" role="img" title="${label}" aria-label="${label}">${svgIcon(MARK_ICONS[asTopic ? 'bubble' : 'folder'])}${badgeHtml}</span>`;
-}
-
-const initialsOf = (name) =>
-  String(name ?? '')
-    .split(/\s+/)
-    .filter((word) => /^[\p{L}\p{N}]/u.test(word))
-    .slice(0, 2)
-    .map((word) => word[0].toUpperCase())
-    .join('') || '?';
 
 const formatProfileDate = (value) => {
   if (!value) {
@@ -215,133 +154,6 @@ const formatProfileDate = (value) => {
     timeZone: 'Europe/Moscow',
   }).format(date);
 };
-
-function topicRow(item) {
-  const href = item.isTopic
-    ? `#/topic/${item.id}`
-    : item.isCategory
-      ? `#/forum/${item.id}`
-      : `#/section/${item.id}`;
-  const showStats = item.isTopic || item.isCategory;
-  const lastPostHref = item.lastPost?.topicId
-    ? `#/topic/${item.lastPost.topicId}`
-    : href;
-  const authorUid = item.lastPost?.authorUid;
-  const authorName = escapeHtml(item.lastPost?.author || '—');
-  const authorHtml = authorUid
-    ? `<a class="user-link" href="${userProfileHref(authorUid)}">${authorName}</a>`
-    : `<b>${authorName}</b>`;
-  const description = truncateDescription(item.description || '');
-  const absoluteTime = escapeHtml(item.lastPost?.time || '');
-  const ago = timeAgo(item.lastPost?.createdAt);
-  const timeHtml = ago
-    ? `<time datetime="${escapeHtml(item.lastPost.createdAt)}" title="${absoluteTime}">${ago}</time>`
-    : absoluteTime;
-  return `<article class="topic-row">
-    <div class="topic-row__info">${markIcon(item)}<div>
-      <a class="topic-row__title" href="${href}">${escapeHtml(item.title)}</a>
-      ${
-        description
-          ? `<p>${escapeHtml(description)}</p>`
-          : ''
-      }
-    </div></div>
-    ${
-      showStats
-        ? `<dl class="topic-row__stat">${
-          // Категория с одной темой открывается сразу темой — показываем её просмотры.
-          item.isCategory && item.topics === 1
-            ? `<dt>Просмотры</dt><dd>${format(item.views ?? 0)}</dd>`
-            : `<dt>Темы</dt><dd>${format(item.topics)}</dd>`
-        }</dl>
-    <dl class="topic-row__stat"><dt>Сообщения</dt><dd>${format(item.posts)}</dd></dl>
-    ${
-      item.isTopic
-        ? `<dl class="topic-row__stat topic-row__stat--views"><dt>Просмотры</dt><dd>${format(item.views)}</dd></dl>`
-        : ''
-    }
-    <div class="last-post">
-      <span class="topic-row__avatar${avatarTint(item.lastPost?.authorUid)}" aria-hidden="true">${escapeHtml(initialsOf(item.lastPost?.author))}</span>
-      <div class="last-post__text">
-        <span class="sr-only">Последнее сообщение:</span>
-        <a href="${lastPostHref}">${escapeHtml(item.lastPost?.title || '—')}</a>
-        <p>${authorHtml}${timeHtml ? ` · ${timeHtml}` : ''}</p>
-      </div>
-    </div>`
-        : '<div class="topic-row__spacer"></div>'
-    }
-  </article>`;
-}
-
-function newCategoryFormMarkup(sectionId) {
-  return `<form
-      class="compose new-category-form"
-      data-new-category-form
-      data-section-id="${sectionId}"
-    >
-      <label class="compose__field">
-        <span class="compose__label">Название категории</span>
-        <input
-          type="text"
-          name="title"
-          required
-          maxlength="200"
-          placeholder="Название категории"
-        >
-      </label>
-      <div class="compose__field">
-        <span class="compose__label">Описание</span>
-        ${richEditorMarkup({
-          name: 'description',
-          placeholder: 'Краткое описание категории…',
-          minRows: 3,
-        })}
-      </div>
-      <label class="acl-toggle">
-        <input
-          type="checkbox"
-          name="is_restricted"
-          data-new-category-restricted
-        >
-        <span>Скрытая категория</span>
-      </label>
-      <div
-        class="acl-create"
-        data-new-category-acl
-        hidden
-      >
-        <label>
-          <span>Допустить пользователей</span>
-          <input
-            type="search"
-            data-new-category-search
-            placeholder="Начните вводить имя или выберите из списка…"
-            autocomplete="off"
-          >
-        </label>
-        <div
-          class="acl-panel__results"
-          data-new-category-results
-        ></div>
-        <p class="acl-panel__members-label">Добавлены:</p>
-        <ul
-          class="acl-panel__members"
-          data-new-category-members
-        ></ul>
-      </div>
-      <div class="compose__actions">
-        <button class="button" type="submit">
-          Создать категорию
-        </button>
-        <button
-          class="button button--soft"
-          type="button"
-          data-action="cancel-new-category"
-        >Отмена</button>
-      </div>
-      <p class="compose__error" data-error hidden></p>
-    </form>`;
-}
 
 function titleEditIconMarkup(action) {
   return `<button
@@ -406,75 +218,19 @@ function titleEditFormMarkup({
     </form>`;
 }
 
-function sectionPositionControlsMarkup(section) {
-  const transferLabel = section.isTopic
-    ? 'В обычные'
-    : 'В специальные';
-  const transferTarget = section.isTopic ? '0' : '1';
+function newCategoryFormMarkup() {
   return `<form
-      class="section-position-form"
-      data-section-position-form
-      data-section-id="${section.id}"
-    >
-      <label class="section-position-form__field">
-        <span>Позиция</span>
-        <input
-          type="number"
-          name="position"
-          min="1"
-          step="1"
-          required
-          value="${Number(section.position) || 1}"
-        >
-      </label>
-      <button class="button button--soft" type="submit">
-        Сохранить
-      </button>
-      <button
-        type="button"
-        class="button button--soft"
-        data-action="transfer-section"
-        data-section-id="${section.id}"
-        data-is-topic="${transferTarget}"
-      >${transferLabel}</button>
-      <p class="compose__error" data-error hidden></p>
-    </form>`;
-}
-
-function sectionAdminToolsMarkup(section, { showPosition = false } = {}) {
-  const positionControls = showPosition
-    ? sectionPositionControlsMarkup(section)
-    : '';
-  return `<div class="section-admin-toolbar">
-      <div class="section-admin-toolbar__manage">
-        ${positionControls}
-      </div>
-      <div class="section-admin-toolbar__spacer" aria-hidden="true"></div>
-      <div class="section-admin-toolbar__spacer" aria-hidden="true"></div>
-      <div class="section-admin-toolbar__action">
-        <button
-          type="button"
-          class="button"
-          data-action="open-new-category"
-        >Новая категория</button>
-      </div>
-    </div>
-    ${newCategoryFormMarkup(section.id)}`;
-}
-
-function newSectionFormMarkup() {
-  return `<form
-      class="compose new-section-form"
-      data-new-section-form
+      class="compose new-category-form"
+      data-new-category-form
     >
       <label class="compose__field">
-        <span class="compose__label">Название раздела</span>
+        <span class="compose__label">Название категории</span>
         <input
           type="text"
           name="title"
           required
           maxlength="200"
-          placeholder="Название раздела"
+          placeholder="Название категории"
         >
       </label>
       <label class="acl-toggle">
@@ -482,16 +238,16 @@ function newSectionFormMarkup() {
           type="checkbox"
           name="is_topic"
         >
-        <span>Специальный раздел</span>
+        <span>Специальная категория</span>
       </label>
       <div class="compose__actions">
         <button class="button" type="submit">
-          Создать раздел
+          Создать категорию
         </button>
         <button
           class="button button--soft"
           type="button"
-          data-action="cancel-new-section"
+          data-action="cancel-new-category"
         >Отмена</button>
       </div>
       <p class="compose__error" data-error hidden></p>
@@ -503,10 +259,10 @@ function homeAdminToolsMarkup() {
       <button
         type="button"
         class="button"
-        data-action="open-new-section"
-      >Новый раздел</button>
+        data-action="open-new-category"
+      >Новая категория</button>
     </div>
-    ${newSectionFormMarkup()}`;
+    ${newCategoryFormMarkup()}`;
 }
 
 export const paginationTemplate = (
@@ -655,10 +411,10 @@ const HOME_WELCOME_TEXT =
   'Мировоззренческий форум, посвящённый изучению и обсуждению теории и практики случайных событий и их связи между собой, болезней, религий и течений.';
 
 const FEED_TABS = [
-  ['home', '#/', 'Главная'],
-  ['sections', '#/sections', 'Разделы'],
-  ['active', '#/active', 'Активные'],
-  ['participated', '#/participated', 'С моим участием'],
+  ['home', '/', 'Главная'],
+  ['categories', '/categories', 'Категории'],
+  ['active', '/active', 'Активные'],
+  ['participated', '/participated', 'С моим участием'],
 ];
 
 const feedTabs = (current, isAuthenticated) =>
@@ -673,7 +429,7 @@ const feedTabs = (current, isAuthenticated) =>
 
 // Карточка темы: название, описание, автор, начало первого сообщения, счётчики.
 function topicCard(item) {
-  const href = `#/topic/${item.id}`;
+  const href = `/topic/${item.id}`;
   const author = item.author;
   const authorHtml = author
     ? `<a class="topic-card__author" href="${userProfileHref(author.uid)}">${personAvatar(author, ' topic-card__avatar')}<span>${escapeHtml(author.name)}</span></a>`
@@ -702,42 +458,39 @@ const topicCards = (items, emptyText) =>
     ? `<div class="topic-cards">${items.map(topicCard).join('')}</div>`
     : `<p class="replies__empty topic-cards__empty">${emptyText}</p>`;
 
-// Раздел с темами: название по центру, справа «+» (новая тема) и поиск по разделу.
-function sectionTopicsBlock(section, { isAuthenticated = false, isAdmin = false } = {}) {
-  const searchId = `section-search-${section.id}`;
-  const formId = `section-new-topic-${section.id}`;
-  const canCreate = section.defaultCategoryId != null;
-  const plusButton = canCreate
-    ? `<button type="button" class="topic-section__tool topic-section__tool--plus" data-action="open-section-topic" aria-label="Новая тема в разделе «${escapeHtml(section.title)}»" title="Новая тема"${isAuthenticated ? ` aria-expanded="false" aria-controls="${formId}"` : ''}>${svgIcon('<path d="M12 5v14M5 12h14"/>')}</button>`
+// Категория с темами: название по центру, справа «+» (новая тема) и поиск по категории.
+function categoryTopicsBlock(category, { isAuthenticated = false, isAdmin = false, heading = 'h2' } = {}) {
+  const searchId = `category-search-${category.id}`;
+  const formId = `category-new-topic-${category.id}`;
+  const plusButton = `<button type="button" class="topic-section__tool topic-section__tool--plus" data-action="open-category-topic" aria-label="Новая тема в категории «${escapeHtml(category.title)}»" title="Новая тема"${isAuthenticated ? ` aria-expanded="false" aria-controls="${formId}"` : ''}>${svgIcon('<path d="M12 5v14M5 12h14"/>')}</button>`;
+  const form = isAuthenticated
+    ? newTopicFormMarkup(category.id, { isAdmin, id: formId })
     : '';
-  const form = canCreate && isAuthenticated
-    ? newTopicFormMarkup(section.defaultCategoryId, { isAdmin, id: formId })
-    : '';
-  const editIcon = isAdmin ? titleEditIconMarkup('open-edit-section-title') : '';
+  const editIcon = isAdmin ? titleEditIconMarkup('open-edit-category-title') : '';
   const editForm = isAdmin
     ? titleEditFormMarkup({
-        formAttr: 'data-edit-section-title-form',
-        label: 'Название раздела',
-        value: section.title,
-        submitAction: 'submit-edit-section-title',
-        cancelAction: 'cancel-edit-section-title',
+        formAttr: 'data-edit-category-title-form',
+        label: 'Название категории',
+        value: category.title,
+        submitAction: 'submit-edit-category-title',
+        cancelAction: 'cancel-edit-category-title',
       })
     : '';
-  return `<section class="topic-section" data-section-block data-section-id="${section.id}">
+  return `<section class="topic-section" data-category-block data-category-id="${category.id}">
     <div class="topic-section__head">
-      <h2><span data-section-title>${escapeHtml(section.title)}</span></h2>
+      <${heading}><span data-category-title>${escapeHtml(category.title)}</span></${heading}>
       <span class="topic-section__tools">
         ${editIcon}
-        <button type="button" class="topic-section__tool" data-action="toggle-section-search" aria-label="Поиск по разделу" title="Поиск по разделу" aria-expanded="false" aria-controls="${searchId}">${svgIcon('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>')}</button>
+        <button type="button" class="topic-section__tool" data-action="toggle-category-search" aria-label="Поиск по категории" title="Поиск по категории" aria-expanded="false" aria-controls="${searchId}">${svgIcon('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>')}</button>
         ${plusButton}
       </span>
     </div>
     ${editForm}
     <div class="topic-section__search" id="${searchId}" hidden>
-      <input type="search" placeholder="Поиск только по разделу «${escapeHtml(section.title)}»" aria-label="Поиск по разделу «${escapeHtml(section.title)}»">
+      <input type="search" placeholder="Поиск только по категории «${escapeHtml(category.title)}»" aria-label="Поиск по категории «${escapeHtml(category.title)}»">
     </div>
     ${form}
-    ${topicCards(section.topics || [], 'В этом разделе пока нет тем')}
+    ${topicCards(category.topics || [], 'В этой категории пока нет тем')}
   </section>`;
 }
 
@@ -747,13 +500,13 @@ const homeWelcome = (feed) => {
   return `<section class="home-bar"><h1>${HOME_WELCOME_TITLE} <span>«${HOME_FORUM_NAME}»</span></h1><p class="home-bar__text">${HOME_WELCOME_TEXT}</p><p class="home-bar__stats"><b>${members}</b> участников · <b>${todayActive}</b> сегодня</p></section>`;
 };
 
-// Главная: спец. разделы (без подписи), затем популярные темы обычных разделов.
+// Главная: спец. категории (без подписи), затем популярные темы обычных категорий.
 export const homeTemplate = (
   feed,
   { isAuthenticated = false, isAdmin = false } = {},
 ) => {
-  const special = (feed.specialSections || [])
-    .map((section) => sectionTopicsBlock(section, { isAuthenticated, isAdmin }))
+  const special = (feed.specialCategories || [])
+    .map((category) => categoryTopicsBlock(category, { isAuthenticated, isAdmin }))
     .join('');
   const popular = feed.popularTopics || [];
   const popularBlock = popular.length
@@ -762,86 +515,31 @@ export const homeTemplate = (
   return `${homeWelcome(feed)}${feedTabs('home', isAuthenticated)}${special}${popularBlock}`;
 };
 
-// «Разделы»: все разделы подряд, специальные первыми, без групповых подписей.
-export const sectionsTemplate = (
+// «Категории»: все категории подряд, специальные первыми, без групповых подписей.
+export const categoriesTemplate = (
   feed,
   { isAuthenticated = false, isAdmin = false } = {},
 ) => {
-  const sections = [...(feed.specialSections || []), ...(feed.sections || [])];
+  const categories = [...(feed.specialCategories || []), ...(feed.categories || [])];
   const adminTools = isAdmin ? homeAdminToolsMarkup() : '';
-  return `${feedTabs('sections', isAuthenticated)}${adminTools}${
-    sections
-      .map((section) => sectionTopicsBlock(section, { isAuthenticated, isAdmin }))
-      .join('') || '<p class="replies__empty topic-cards__empty">Разделов пока нет</p>'
+  return `${feedTabs('categories', isAuthenticated)}${adminTools}${
+    categories
+      .map((category) => categoryTopicsBlock(category, { isAuthenticated, isAdmin }))
+      .join('') || '<p class="replies__empty topic-cards__empty">Категорий пока нет</p>'
   }`;
 };
 
-export const sectionTemplate = (
-  section,
-  { isAdmin = false } = {},
-) => {
-  const categories = (section.categories || []).map(
-    (category) => ({
-      ...category,
-      isCategory: true,
-      isTopic: false,
-    }),
-  );
-  const adminTools = isAdmin
-    ? sectionAdminToolsMarkup(section, { showPosition: false })
-    : '';
-  const editIcon = isAdmin
-    ? titleEditIconMarkup('open-edit-section-title')
-    : '';
-  const editForm = isAdmin
-    ? titleEditFormMarkup({
-        formAttr: 'data-edit-section-title-form',
-        label: 'Название раздела',
-        value: section.title,
-        submitAction: 'submit-edit-section-title',
-        cancelAction: 'cancel-edit-section-title',
-      })
-    : '';
-  return `<div class="breadcrumbs">
-      <a href="#/">Форум</a><span>›</span>
-      <b data-section-title-crumb>${escapeHtml(section.title)}</b>
-    </div>
-    <section
-      class="category-section standalone"
-      data-section-block
-      data-section-id="${section.id}"
-    >
-      <div class="category-heading">
-        <h1>
-          <span class="title-with-edit">
-            <span data-section-title>${escapeHtml(section.title)}</span>
-            ${editIcon}
-          </span>
-        </h1>
-      </div>
-      ${editForm}
-      ${adminTools}
-      <div class="topic-table">${
-        categories.length
-          ? categories.map(topicRow).join('')
-          : '<p class="replies__empty">В этом разделе пока нет категорий</p>'
-      }</div>
-    </section>`;
-};
+export const categoryTemplate = (category, options = {}) =>
+  `<div class="breadcrumbs"><a href="/">Форум</a><span>›</span><a href="/categories">Категории</a><span>›</span><b>${escapeHtml(category.title)}</b></div>${categoryTopicsBlock(category, { ...options, heading: 'h1' })}`;
 
-const accessPanelTemplate = ({
-  entity,
-  entityId,
-  isRestricted,
-}) => {
+const accessPanelTemplate = ({ topicId, isRestricted }) => {
   if (!isRestricted) {
     return '';
   }
   return `<div
       class="acl-panel"
       data-acl-panel
-      data-acl-entity="${escapeHtml(entity)}"
-      data-acl-id="${escapeHtml(entityId)}"
+      data-acl-id="${escapeHtml(topicId)}"
     >
       <div class="acl-panel__head">
         <h3>Допущенные пользователи</h3>
@@ -910,12 +608,9 @@ export const topicTemplate = (
   topic,
   { isAuthenticated = false, viewer = null } = {},
 ) => {
-  const sectionHref = topic.sectionId
-    ? `#/section/${topic.sectionId}`
-    : '#/';
   const categoryHref = topic.categoryId
-    ? `#/forum/${topic.categoryId}?list=1`
-    : '#/active';
+    ? `/category/${topic.categoryId}`
+    : '/categories';
   const pageData = topic.posts || {
     items: [],
     page: 1,
@@ -954,9 +649,6 @@ export const topicTemplate = (
       ? ''
       : `<p class="topic-page__login-hint">Чтобы ответить, <a class="login-button" href="#" data-action="login">войдите</a> в аккаунт.</p>`;
 
-  const sectionCrumb = topic.section
-    ? `<a href="${sectionHref}">${escapeHtml(topic.section)}</a><span>›</span>`
-    : '';
   const visibilityBtn = topic.canManage
     ? `<button
         class="button button--soft"
@@ -1023,8 +715,7 @@ export const topicTemplate = (
     : '';
 
   return `<div class="breadcrumbs">
-      <a href="#/">Форум</a><span>›</span>
-      ${sectionCrumb}
+      <a href="/">Форум</a><span>›</span>
       <a href="${categoryHref}">${escapeHtml(topic.category)}</a><span>›</span>
       <b data-topic-title-crumb>${escapeHtml(topic.title)}</b>
     </div>
@@ -1068,8 +759,7 @@ export const topicTemplate = (
       ${
         topic.canManage
           ? accessPanelTemplate({
-              entity: 'topic',
-              entityId: topic.id,
+              topicId: topic.id,
               isRestricted: topic.isRestricted,
             })
           : ''
@@ -1093,9 +783,7 @@ export const topicTemplate = (
 };
 
 export const listTemplate = (title, items, { tab, isAuthenticated = false } = {}) =>
-  tab
-    ? `${feedTabs(tab, isAuthenticated)}<section class="topic-section"><div class="topic-section__head"><h1>${escapeHtml(title)}</h1></div>${topicCards(items, 'Тем пока нет')}</section>`
-    : `<div class="breadcrumbs"><a href="#/">Форум</a><span>›</span><b>${escapeHtml(title)}</b></div><section class="category-section standalone category-section--with-views"><div class="category-heading"><h1>${escapeHtml(title)}</h1></div><div class="topic-table">${items.map(topicRow).join('')}</div></section>`;
+  `${feedTabs(tab, isAuthenticated)}<section class="topic-section"><div class="topic-section__head"><h1>${escapeHtml(title)}</h1></div>${topicCards(items, 'Тем пока нет')}</section>`;
 
 function newTopicFormMarkup(categoryId, { isAdmin = false, id = '' } = {}) {
   const adminTopicFields = isAdmin
@@ -1181,69 +869,6 @@ function newTopicFormMarkup(categoryId, { isAdmin = false, id = '' } = {}) {
       </form>`;
 }
 
-export const forumTemplate = (
-  forum,
-  { isAuthenticated = false, isAdmin = false } = {},
-) => {
-  const sectionHref = forum.sectionId
-    ? `#/section/${forum.sectionId}`
-    : '#/';
-  const sectionCrumb = forum.section
-    ? `<a href="${sectionHref}">${escapeHtml(forum.section)}</a><span>›</span>`
-    : '';
-  const description = forum.description
-    ? `<div class="forum-page__description">${escapeHtml(forum.description)}</div>`
-    : '<div class="forum-page__description"></div>';
-  const newTopicButton = isAuthenticated
-    ? '<button type="button" class="button" data-action="open-new-topic">Новая тема</button>'
-    : '<a class="button" href="#" data-action="login">Новая тема</a>';
-  const visibilityBtn = forum.canManage
-    ? `<button
-        type="button"
-        class="button button--soft"
-        data-action="toggle-category-visibility"
-        data-restricted="${forum.isRestricted ? '1' : '0'}"
-      >${forum.isRestricted ? 'Открыть' : 'Скрыть'}</button>`
-    : '';
-  const newTopicForm = isAuthenticated
-    ? newTopicFormMarkup(forum.id, { isAdmin })
-    : '';
-  const meta = `<div class="forum-page__meta">
-      ${description}
-      <div class="forum-page__meta-spacer" aria-hidden="true"></div>
-      <div class="forum-page__toolbar">
-        ${visibilityBtn}
-        ${newTopicButton}
-      </div>
-    </div>`;
-  const canRename = Boolean(forum.canManage || isAdmin);
-  const editIcon = canRename
-    ? titleEditIconMarkup('open-edit-category-title')
-    : '';
-  const editForm = canRename
-    ? titleEditFormMarkup({
-        formAttr: 'data-edit-category-title-form',
-        label: 'Название категории',
-        value: forum.title,
-        submitAction: 'submit-edit-category-title',
-        cancelAction: 'cancel-edit-category-title',
-      })
-    : '';
-  const titleHtml = `<span class="title-with-edit">
-      <span data-category-title>${escapeHtml(forum.title)}</span>
-      ${restrictedBadge(forum.isRestricted)}
-      ${editIcon}
-    </span>`;
-  const aclBlock = forum.canManage
-    ? accessPanelTemplate({
-        entity: 'category',
-        entityId: forum.id,
-        isRestricted: forum.isRestricted,
-      })
-    : '';
-  return `<div class="breadcrumbs"><a href="#/">Форум</a><span>›</span>${sectionCrumb}<b data-category-title-crumb>${escapeHtml(forum.title)}</b></div><section class="category-section standalone category-section--topics category-section--with-views" data-forum-page data-category-id="${forum.id}" data-category-restricted="${forum.isRestricted ? '1' : '0'}"><div class="category-heading"><h1>${titleHtml}</h1></div>${editForm}${meta}${aclBlock}${newTopicForm}<div class="topic-table">${forum.topicList.length ? forum.topicList.map(topicRow).join('') : '<p class="replies__empty">В этой категории пока нет тем</p>'}</div></section>`;
-};
-
 export const profileTemplate = (profile) => {
   const name = profile.display_name || profile.username;
   const avatarSrc = profile.has_avatar
@@ -1256,7 +881,7 @@ export const profileTemplate = (profile) => {
     profile.posts_count ?? 0,
   );
   return `<div class="breadcrumbs">
-      <a href="#/">Форум</a><span>›</span>
+      <a href="/">Форум</a><span>›</span>
       <b>Мой профиль</b>
     </div>
     <section class="profile-page">
@@ -1339,7 +964,7 @@ export const publicProfileTemplate = (
     messageAction = `<div class="profile-actions">
       <a
         class="button"
-        href="#/chats/new/${escapeHtml(profile.uid)}"
+        href="/chats/new/${escapeHtml(profile.uid)}"
       >Написать личное сообщение</a>
     </div>`;
   } else if (!isAuthenticated) {
@@ -1352,7 +977,7 @@ export const publicProfileTemplate = (
     </div>`;
   }
   return `<div class="breadcrumbs">
-      <a href="#/">Форум</a><span>›</span>
+      <a href="/">Форум</a><span>›</span>
       <b>Профиль</b>
     </div>
     <section class="profile-page">
@@ -1427,7 +1052,7 @@ export const chatListItemTemplate = (
   );
   return `<a
     class="chat-row${isActive ? ' is-active' : ''}"
-    href="#/chats/${chat.id}"
+    href="/chats/${chat.id}"
     data-chat-id="${chat.id}"
   >
     ${chatPeerAvatar(chat.peer)}
@@ -1487,8 +1112,8 @@ export const chatsPageTemplate = (
     threadHtml = `
       <div class="chats-thread" data-chat-thread data-chat-id="${activeChatId}">
         <header class="chats-thread__head">
-          <a class="chats-thread__back" href="#/chats" aria-label="К списку чатов">←</a>
-          <a class="chats-thread__peer user-link" href="#/users/${escapeHtml(peer.uid)}">
+          <a class="chats-thread__back" href="/chats" aria-label="К списку чатов">←</a>
+          <a class="chats-thread__peer user-link" href="/users/${escapeHtml(peer.uid)}">
             ${avatar}
             <div>
               <b>${escapeHtml(peer.displayName || 'Участник')}</b>
@@ -1512,7 +1137,7 @@ export const chatsPageTemplate = (
   }
 
   return `<div class="breadcrumbs">
-      <a href="#/">Форум</a><span>›</span>
+      <a href="/">Форум</a><span>›</span>
       <b>Чаты</b>
     </div>
     <section class="chats-layout" data-chats-page>
@@ -1556,7 +1181,7 @@ export const contactTemplate = (contact) => {
       </p>`
     : '';
   return `<div class="breadcrumbs">
-      <a href="#/">Форум</a><span>›</span>
+      <a href="/">Форум</a><span>›</span>
       <b>Связаться</b>
     </div>
     <section class="contact-page">
@@ -1610,7 +1235,7 @@ export const supportTemplate = ({
   const emailRequired = emailLocked ? '' : 'required';
   const submitDisabled = emailMissing ? 'disabled' : '';
   return `<div class="breadcrumbs">
-      <a href="#/">Форум</a><span>›</span>
+      <a href="/">Форум</a><span>›</span>
       <b>Техподдержка</b>
     </div>
     <section class="support-page">
@@ -1669,11 +1294,11 @@ export const supportTemplate = ({
     </section>`;
 };
 
-export const notFoundTemplate = `<section class="empty-state"><span>◌</span><h1>Страница пока не найдена</h1><p>Возможно, она ещё не создана.</p><a class="button" href="#/">Вернуться на главную</a></section>`;
+export const notFoundTemplate = `<section class="empty-state"><span>◌</span><h1>Страница пока не найдена</h1><p>Возможно, она ещё не создана.</p><a class="button" href="/">Вернуться на главную</a></section>`;
 
-export const accountDeletedTemplate = `<section class="empty-state"><span>◌</span><h1>Аккаунт удалён</h1><p>Ваш аккаунт был удалён администрацией форума. Войти с этими данными больше нельзя.</p><a class="button" href="#/">Понятно</a></section>`;
+export const accountDeletedTemplate = `<section class="empty-state"><span>◌</span><h1>Аккаунт удалён</h1><p>Ваш аккаунт был удалён администрацией форума. Войти с этими данными больше нельзя.</p><a class="button" href="/">Понятно</a></section>`;
 
-export const registrationDeniedTemplate = `<section class="empty-state"><span>◌</span><h1>Регистрация недоступна</h1><p>Создать аккаунт с этим email или IP нельзя. Если считаете, что это ошибка, напишите в поддержку.</p><a class="button" href="#/">Понятно</a></section>`;
+export const registrationDeniedTemplate = `<section class="empty-state"><span>◌</span><h1>Регистрация недоступна</h1><p>Создать аккаунт с этим email или IP нельзя. Если считаете, что это ошибка, напишите в поддержку.</p><a class="button" href="/">Понятно</a></section>`;
 
 export const rulesTemplate = (sections) => {
   const body = (sections || [])
@@ -1701,7 +1326,7 @@ export const rulesTemplate = (sections) => {
     .join('');
 
   return `<div class="breadcrumbs">
-      <a href="#/">Форум</a><span>›</span>
+      <a href="/">Форум</a><span>›</span>
       <b>Правила</b>
     </div>
     <article class="rules-page">

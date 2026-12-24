@@ -1,5 +1,5 @@
 <#import "template.ftl" as layout>
-<#assign forumHomeUrl = properties.forumHomeUrl!"http://localhost:3080/#/">
+<#assign forumHomeUrl = properties.forumHomeUrl!"http://localhost:3080/">
 <@layout.registrationLayout displayMessage=false; section>
     <#if section = "header">
         <#if messageHeader??>

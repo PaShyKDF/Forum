@@ -107,7 +107,7 @@ def _redirect_after_login(
     Args:
         state: OAuth state (admin → SQLAdmin).
         has_admin: есть ли у пользователя роль admin.
-        next_path: безопасный SPA-путь возврата (#/…).
+        next_path: безопасный SPA-путь возврата (/…).
 
     Returns:
         RedirectResponse без cookies (их ставит caller).
@@ -243,7 +243,7 @@ async def auth_start(
     redirect_uri (через nginx), чтобы после callback
     cookies оказались на origin SPA.
 
-    Query next — SPA-путь возврата (#/topic/1), сохраняется
+    Query next — SPA-путь возврата (/topic/1), сохраняется
     в cookie на время логина.
 
     Returns:
@@ -338,7 +338,7 @@ async def login_callback(
     Обменивает code на токены (redirect_uri зависит от
     state), сохраняет пользователя, ставит cookies и
     редиректит: forum → страница из cookie next или
-    frontend/#/, admin → /admin/ (или forbidden без роли).
+    frontend/, admin → /admin/ (или forbidden без роли).
 
     Args:
         request: запрос (cookie post_login_next).
@@ -370,7 +370,7 @@ async def login_callback(
             request.cookies.get(POST_LOGIN_NEXT_COOKIE),
         )
         response = RedirectResponse(
-            url=build_post_login_url(next_path or '#/'),
+            url=build_post_login_url(next_path or '/'),
             status_code=302,
         )
         clear_post_login_next_cookie(response)

@@ -1,5 +1,5 @@
 <#import "template.ftl" as layout>
-<#assign forumRulesUrl = properties.forumRulesUrl!"http://localhost:3080/#/rules">
+<#assign forumRulesUrl = properties.forumRulesUrl!"http://localhost:3080/rules">
 <@layout.registrationLayout displayMessage=!messagesPerField.existsError('firstName','lastName','email','username','password','password-confirm','termsAccepted'); section>
     <#if section = "header">
         ${msg("registerTitle")}

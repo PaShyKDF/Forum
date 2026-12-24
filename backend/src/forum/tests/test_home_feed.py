@@ -1,4 +1,4 @@
-"""Главная без категорий: разделы с темами, популярные темы, карточка темы."""
+"""Главная: категории с темами, популярные темы, карточка темы."""
 
 import uuid
 from datetime import datetime
@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from forum.domain import commands
+from forum.domain.exceptions import EntityNotFoundError
 from forum.service_layer.assemblers import (
     FIRST_POST_EXCERPT_LENGTH,
     build_topic_summary,
@@ -20,7 +21,7 @@ def _topic(topic_id, category_id, *, views=0, is_topic=False):
         id=topic_id, title=f'T{topic_id}', description=None,
         category_id=category_id, position=topic_id, is_topic=is_topic,
         is_pinned=False, is_closed=False, is_restricted=False,
-        views_count=views,
+        views_count=views, is_active=True,
     )
 
 
@@ -32,29 +33,31 @@ def _author():
     )
 
 
-def _make_uow(sections, categories, topics, hidden_topic_ids=()):
-    """sections: [(id, is_topic)], categories: {section_id: [ids]}."""
+def _make_uow(categories, topics, hidden_topic_ids=()):
+    """categories: [(id, is_topic)]."""
     uow = MagicMock()
+    models = [
+        SimpleNamespace(
+            id=cid, title=f'C{cid}', position=cid, is_topic=flag,
+            is_active=True,
+        )
+        for cid, flag in categories
+    ]
 
-    async def list_sections(*, is_topic):
-        return [
-            SimpleNamespace(id=sid, title=f'S{sid}', is_topic=flag)
-            for sid, flag in sections
-            if flag is is_topic
-        ]
+    async def list_categories(*, is_topic):
+        return [c for c in models if c.is_topic is is_topic]
 
-    async def list_categories(*, section_id):
-        return [
-            SimpleNamespace(id=cid, section_id=section_id)
-            for cid in categories.get(section_id, [])
-        ]
+    async def get_category(category_id):
+        return next((c for c in models if c.id == category_id), None)
 
     async def list_topics(*, category_id):
         return [t for t in topics if t.category_id == category_id]
 
-    uow.section_repository.list_filtered = AsyncMock(side_effect=list_sections)
     uow.category_repository.list_filtered = AsyncMock(
         side_effect=list_categories,
+    )
+    uow.category_repository.get_active_by_id = AsyncMock(
+        side_effect=get_category,
     )
     uow.topic_repository.list_filtered = AsyncMock(side_effect=list_topics)
     uow.topic_repository.get_posts_counts = AsyncMock(return_value={})
@@ -70,17 +73,11 @@ def run_feed(monkeypatch):
     async def run(uow_and_hidden, *, is_admin=False):
         uow, hidden = uow_and_hidden
 
-        async def visible_categories(uow, categories, **kwargs):
-            return categories
-
         async def visible_topics(uow, topics, **kwargs):
             if kwargs.get('is_admin'):
                 return topics
             return [t for t in topics if t.id not in hidden]
 
-        monkeypatch.setattr(
-            handlers, 'filter_visible_categories', visible_categories,
-        )
         monkeypatch.setattr(handlers, 'filter_visible_topics', visible_topics)
         return await handlers.handle_get_home_feed_command(
             commands.GetHomeFeedCommand(is_admin=is_admin), uow,
@@ -90,48 +87,43 @@ def run_feed(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_section_topics_sorted_by_views_and_default_category(run_feed):
+async def test_category_topics_sorted_by_views(run_feed):
     uow = _make_uow(
-        sections=[(1, False)],
-        categories={1: [11, 12]},
+        categories=[(1, False)],
         topics=[
-            _topic(1, 11, views=5),
-            _topic(2, 12, views=50),
-            _topic(3, 11, views=20),
+            _topic(1, 1, views=5),
+            _topic(2, 1, views=50),
+            _topic(3, 1, views=20),
         ],
     )
     feed = await run_feed(uow)
-    section = feed.sections[0]
-    assert [t.id for t in section.topics] == [2, 3, 1]
-    assert section.default_category_id == 11
+    assert [t.id for t in feed.categories[0].topics] == [2, 3, 1]
     assert feed.community_members_count == 10
 
 
 @pytest.mark.asyncio
-async def test_popular_excludes_special_sections_and_is_topic(run_feed):
+async def test_popular_excludes_special_categories_and_is_topic(run_feed):
     uow = _make_uow(
-        sections=[(1, True), (2, False), (3, False)],
-        categories={1: [10], 2: [20], 3: [30]},
+        categories=[(1, True), (2, False), (3, False)],
         topics=[
-            _topic(1, 10, views=999),  # спец. раздел
-            _topic(2, 20, views=1),
-            _topic(3, 30, views=300),
-            _topic(4, 20, views=500, is_topic=True),  # флаг спец. темы
-            _topic(5, 30, views=40),
+            _topic(1, 1, views=999),  # спец. категория
+            _topic(2, 2, views=1),
+            _topic(3, 3, views=300),
+            _topic(4, 2, views=500, is_topic=True),  # флаг спец. темы
+            _topic(5, 3, views=40),
         ],
     )
     feed = await run_feed(uow)
-    assert [s.id for s in feed.special_sections] == [1]
-    assert [t.id for t in feed.special_sections[0].topics] == [1]
+    assert [c.id for c in feed.special_categories] == [1]
+    assert [t.id for t in feed.special_categories[0].topics] == [1]
     assert [t.id for t in feed.popular_topics] == [3, 5, 2]
 
 
 @pytest.mark.asyncio
 async def test_hidden_topic_only_for_admin(run_feed):
     data = dict(
-        sections=[(1, False)],
-        categories={1: [11]},
-        topics=[_topic(1, 11), _topic(2, 11)],
+        categories=[(1, False)],
+        topics=[_topic(1, 1), _topic(2, 1)],
         hidden_topic_ids=[2],
     )
     user_feed = await run_feed(_make_uow(**data))
@@ -141,12 +133,20 @@ async def test_hidden_topic_only_for_admin(run_feed):
 
 
 @pytest.mark.asyncio
-async def test_section_without_categories_has_no_default(run_feed):
-    feed = await run_feed(
-        _make_uow(sections=[(1, False)], categories={}, topics=[]),
+async def test_category_page_has_topics_and_404():
+    uow, _ = _make_uow(
+        categories=[(1, False)],
+        topics=[_topic(1, 1, views=1), _topic(2, 1, views=9)],
     )
-    assert feed.sections[0].default_category_id is None
-    assert feed.sections[0].topics == []
+    page = await handlers.handle_get_category_by_id_command(
+        commands.GetCategoryByIdCommand(category_id=1), uow,
+    )
+    assert page.title == 'C1'
+    assert [t.id for t in page.topics] == [2, 1]
+    with pytest.raises(EntityNotFoundError):
+        await handlers.handle_get_category_by_id_command(
+            commands.GetCategoryByIdCommand(category_id=99), uow,
+        )
 
 
 def test_summary_has_author_and_plain_excerpt():

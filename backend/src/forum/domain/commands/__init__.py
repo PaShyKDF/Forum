@@ -1,11 +1,8 @@
 """Команды CQRS."""
 
 from .acl import (
-    GetCategoryMembersCommand,
     GetTopicMembersCommand,
     SearchUsersCommand,
-    SetCategoryMembersCommand,
-    SetCategoryVisibilityCommand,
     SetTopicClosedCommand,
     SetTopicMembersCommand,
     SetTopicVisibilityCommand,
@@ -16,9 +13,8 @@ from .categories import (
     CreateCategoryCommand,
     GetCategoriesCommand,
     GetCategoryByIdCommand,
-    GetHomeCommand,
     GetHomeFeedCommand,
-    UpdateCategoryTitleCommand,
+    UpdateCategoryCommand,
 )
 from .chats import (
     GetChatMessagesCommand,
@@ -40,12 +36,6 @@ from .posts import (
     GetPostRepliesCommand,
     GetTopicPostsCommand,
     UpdatePostCommand,
-)
-from .sections import (
-    CreateSectionCommand,
-    GetSectionByIdCommand,
-    GetSectionsCommand,
-    UpdateSectionCommand,
 )
 from .support import CreateSupportTicketCommand
 from .topics import (
@@ -74,7 +64,6 @@ __all__ = [
     'Command',
     'CreateCategoryCommand',
     'CreateReplyCommand',
-    'CreateSectionCommand',
     'CreateSupportTicketCommand',
     'CreateTopicCommand',
     'CreateTopicPostCommand',
@@ -83,16 +72,12 @@ __all__ = [
     'EnsureUserCommand',
     'GetCategoriesCommand',
     'GetCategoryByIdCommand',
-    'GetCategoryMembersCommand',
     'GetChatMessagesCommand',
-    'GetHomeCommand',
     'GetHomeFeedCommand',
     'GetMyChatsCommand',
     'GetMyNotificationsCommand',
     'GetOrCreateDirectChatCommand',
     'GetPostRepliesCommand',
-    'GetSectionByIdCommand',
-    'GetSectionsCommand',
     'GetTopicByIdCommand',
     'GetTopicMembersCommand',
     'GetTopicPostsCommand',
@@ -106,16 +91,13 @@ __all__ = [
     'MarkNotificationReadCommand',
     'SearchUsersCommand',
     'SendDirectMessageCommand',
-    'SetCategoryMembersCommand',
-    'SetCategoryVisibilityCommand',
     'SetTopicClosedCommand',
     'SetTopicMembersCommand',
     'SetTopicVisibilityCommand',
     'TrackGuestVisitCommand',
     'TrackGuestVisitResult',
-    'UpdateCategoryTitleCommand',
+    'UpdateCategoryCommand',
     'UpdatePostCommand',
-    'UpdateSectionCommand',
     'UpdateTopicTitleCommand',
     'UpdateUserProfileCommand',
     'UploadUserAvatarCommand',

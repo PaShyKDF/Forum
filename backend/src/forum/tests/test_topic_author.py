@@ -9,7 +9,7 @@ from forum.service_layer.assemblers import build_topic_detail
 
 def test_topic_detail_exposes_author_uid():
     author = uuid.uuid4()
-    category = SimpleNamespace(id=3, title='К', section=None)
+    category = SimpleNamespace(id=3, title='К')
     topic = SimpleNamespace(
         id=1, title='Т', description=None, is_pinned=False,
         is_closed=False, is_restricted=False, views_count=0,
@@ -37,7 +37,7 @@ def test_topic_detail_exposes_head_meta():
         id=1, title='Т', description=None, is_pinned=False,
         is_closed=False, is_restricted=False, views_count=57,
         author_id=author.uid, author=author, created_at=created,
-        category=SimpleNamespace(id=3, title='К', section=None),
+        category=SimpleNamespace(id=3, title='К'),
     )
     posts = PaginatedPostsResponse(
         items=[], page=1, page_size=20, total=0, total_pages=0,

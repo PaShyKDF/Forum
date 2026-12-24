@@ -17,8 +17,7 @@ from forum.infrastructure.scripts.seed_texts import (
 TITLES = [
     title
     for data in (DATA, SPECIAL_DATA)
-    for categories in data.values()
-    for topics in categories.values()
+    for topics in data.values()
     for title in topics
 ]
 

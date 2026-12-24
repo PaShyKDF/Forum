@@ -1,9 +1,9 @@
 """
-Сдвиг позиций разделов по шкалам is_topic.
+Сдвиг позиций категорий по шкалам is_topic.
 
 Логика как у order_layer характеристик прогноза
 в DHO: create / update / delete. Дополнительно —
-перенос между обычными и специальными разделами.
+перенос между обычными и специальными категориями.
 """
 
 from general.logger import log
@@ -19,7 +19,7 @@ async def handle_position_on_create(
     new_position: int,
 ) -> None:
     """
-    Сдвигает соседей при создании раздела.
+    Сдвигает соседей при создании категории.
 
     Если слот new_position в шкале уже занят,
     все записи с position >= new_position
@@ -28,7 +28,7 @@ async def handle_position_on_create(
     Args:
         uow: Unit of Work текущей транзакции.
         is_topic: шкала (спец / обычные).
-        new_position: позиция нового раздела.
+        new_position: позиция новой категории.
 
     Raises:
         ValueError: если new_position < 1.
@@ -38,7 +38,7 @@ async def handle_position_on_create(
             'Значение position должно быть >= 1',
         )
 
-    repo = uow.section_repository
+    repo = uow.category_repository
     existing = await repo.get_by_position(
         is_topic=is_topic,
         position=new_position,
@@ -54,7 +54,7 @@ async def handle_position_on_create(
 async def handle_position_on_update(
     uow: unit_of_work.AbstractUnitOfWork,
     *,
-    section_id: int,
+    category_id: int,
     is_topic: bool,
     old_position: int,
     new_position: int,
@@ -68,7 +68,7 @@ async def handle_position_on_update(
 
     Args:
         uow: Unit of Work текущей транзакции.
-        section_id: ID перемещаемого раздела.
+        category_id: ID перемещаемой категории.
         is_topic: шкала (спец / обычные).
         old_position: прежняя позиция.
         new_position: новая позиция.
@@ -84,36 +84,36 @@ async def handle_position_on_update(
     if old_position == new_position:
         return
 
-    repo = uow.section_repository
+    repo = uow.category_repository
 
     if new_position < old_position:
-        sections = await repo.list_from_position(
+        categories = await repo.list_from_position(
             is_topic=is_topic,
             position=new_position,
         )
-        for section in sections:
+        for category in categories:
             if (
-                section.id != section_id
+                category.id != category_id
                 and new_position
-                <= section.position
+                <= category.position
                 < old_position
             ):
-                section.position += 1
-                await repo.update(section)
+                category.position += 1
+                await repo.update(category)
     else:
-        sections = await repo.list_from_position(
+        categories = await repo.list_from_position(
             is_topic=is_topic,
             position=old_position + 1,
         )
-        for section in sections:
+        for category in categories:
             if (
-                section.id != section_id
+                category.id != category_id
                 and old_position
-                < section.position
+                < category.position
                 <= new_position
             ):
-                section.position -= 1
-                await repo.update(section)
+                category.position -= 1
+                await repo.update(category)
 
 
 @log
@@ -124,17 +124,17 @@ async def handle_position_on_delete(
     deleted_position: int,
 ) -> None:
     """
-    Закрывает дыру после удаления раздела.
+    Закрывает дыру после удаления категории.
 
     Все записи шкалы с position > deleted_position
     получают -1.
 
     Args:
         uow: Unit of Work текущей транзакции.
-        is_topic: шкала удалённого раздела.
+        is_topic: шкала удалённой категории.
         deleted_position: позиция удалённого.
     """
-    await uow.section_repository.shift_positions_down(
+    await uow.category_repository.shift_positions_down(
         is_topic=is_topic,
         after_position=deleted_position,
     )
@@ -149,7 +149,7 @@ async def handle_scale_transfer(
     new_is_topic: bool,
 ) -> int:
     """
-    Переносит раздел в другую шкалу.
+    Переносит категорию в другую шкалу.
 
     В старой шкале закрывает дыру (как при удалении).
     В новой шкале возвращает последнюю позицию
@@ -170,7 +170,7 @@ async def handle_scale_transfer(
         deleted_position=old_position,
     )
     max_position = (
-        await uow.section_repository.get_max_position(
+        await uow.category_repository.get_max_position(
             is_topic=new_is_topic,
         )
     )

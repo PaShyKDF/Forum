@@ -7,26 +7,26 @@
     <title>Диагностика кармы. Взгляд изнутри</title>
     <link
       rel="icon"
-      href="./src/assets/icons/logo.jpg"
+      href="/src/assets/icons/logo.jpg"
       type="image/jpeg"
     />
     <link
       rel="apple-touch-icon"
-      href="./src/assets/icons/logo.jpg"
+      href="/src/assets/icons/logo.jpg"
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="./src/styles/main.css?v=20261223-background" />
+    <link rel="stylesheet" href="/src/styles/main.css?v=20261224-paths" />
   </head>
   <body>
     <div class="site-shell">
       <header class="site-header">
         <div class="container header__row">
-          <a class="brand" href="#/" aria-label="На главную">
+          <a class="brand" href="/" aria-label="На главную">
             <span class="brand__mark" aria-hidden="true">
               <img
-                src="./src/assets/icons/logo.jpg"
+                src="/src/assets/icons/logo.jpg"
                 alt=""
                 width="39"
                 height="39"
@@ -35,12 +35,12 @@
             <span><strong>Диагностика кармы</strong><small>Взгляд изнутри</small></span>
           </a>
           <nav class="main-nav" aria-label="Основная навигация">
-            <a href="#/" data-nav>Форум</a>
-            <a href="#/active" data-nav>Активные темы</a>
-            <a href="#/participated" data-nav data-auth-only hidden>
+            <a href="/" data-nav>Форум</a>
+            <a href="/active" data-nav>Активные темы</a>
+            <a href="/participated" data-nav data-auth-only hidden>
               С вашим участием
             </a>
-            <a href="#/chats" data-nav data-auth-only hidden class="nav-chats">
+            <a href="/chats" data-nav data-auth-only hidden class="nav-chats">
               Чаты
               <span
                 class="header-badge header-badge--chats"
@@ -83,9 +83,9 @@
             <button class="icon-button search-toggle" type="button" aria-label="Открыть поиск" hidden>⌕</button>
             <div class="header-user" hidden>
               <img class="header-user__avatar" alt="" hidden>
-              <a class="header-user__name" href="#/profile"></a>
+              <a class="header-user__name" href="/profile"></a>
               <button class="icon-button header-user__logout" type="button" aria-label="Выйти" title="Выйти">
-                <img src="./src/assets/icons/logout.png" alt="" width="20" height="20">
+                <img src="/src/assets/icons/logout.png" alt="" width="20" height="20">
               </button>
             </div>
             <a class="login-button" href="/api/auth/start" data-auth="guest">Войти</a>
@@ -99,10 +99,10 @@
 
       <footer class="site-footer">
         <div class="container footer__row">
-          <a class="brand brand--footer" href="#/">
+          <a class="brand brand--footer" href="/">
             <span class="brand__mark" aria-hidden="true">
               <img
-                src="./src/assets/icons/logo.jpg"
+                src="/src/assets/icons/logo.jpg"
                 alt=""
                 width="39"
                 height="39"
@@ -111,11 +111,11 @@
             <span><strong>Диагностика кармы</strong><small>Взгляд изнутри</small></span>
           </a>
           <p>Пространство для вдумчивого разговора, опыта и взаимной поддержки.</p>
-          <div><a href="#/rules">Правила</a><a href="#/contact">Связаться</a><a href="#/support">Техподдержка</a></div>
+          <div><a href="/rules">Правила</a><a href="/contact">Связаться</a><a href="/support">Техподдержка</a></div>
         </div>
         <div class="container footer__copyright">© 2026 Диагностика кармы. Взгляд изнутри</div>
       </footer>
     </div>
-    <script type="module" src="./src/main.js?v=20261015-hide-search"></script>
+    <script type="module" src="/src/main.js?v=20261224-paths"></script>
   </body>
 </html>

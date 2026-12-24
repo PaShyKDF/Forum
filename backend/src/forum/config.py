@@ -234,7 +234,7 @@ class KeycloakConfig:
     @property
     def post_login_redirect(self) -> str:
         """Куда отправить пользователя после успешного входа на форум."""
-        return f'{self.frontend_url}/#/'
+        return f'{self.frontend_url}/'
 
 
 @dataclass

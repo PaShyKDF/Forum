@@ -30,11 +30,9 @@ const mapTopicRow = (topic) => ({
   id: topic.id,
   title: topic.title,
   description: topic.description || '',
-  topics: 1,
   posts: topic.posts_count ?? 0,
   views: topic.views_count ?? 0,
   position: topic.position ?? 99,
-  isTopic: true,
   isRestricted: Boolean(topic.is_restricted),
   isClosed: Boolean(topic.is_closed),
   isPinned: Boolean(topic.is_pinned),
@@ -67,35 +65,10 @@ const mapTopicRow = (topic) => ({
       },
 });
 
-const mapCategoryRow = (category) => ({
+const mapCategory = (category) => ({
   id: category.id,
   title: category.title,
-  description: category.description || '',
-  topics: category.topics_count ?? 0,
-  posts: category.posts_count ?? 0,
-  views: category.views_count ?? 0,
-  position: category.position ?? 99,
-  isTopic: false,
-  isCategory: true,
-  isRestricted: Boolean(category.is_restricted),
-  canManage: Boolean(category.can_manage),
-  lastPost: category.last_post
-    ? {
-        title: category.last_post.title,
-        author: category.last_post.author,
-        authorUid: category.last_post.author_uid || null,
-        time: formatDateTime(category.last_post.created_at),
-        createdAt: category.last_post.created_at,
-        activity: category.last_post.activity,
-        topicId: category.last_post.topic_id ?? null,
-      }
-    : {
-        title: '—',
-        author: '—',
-        authorUid: null,
-        time: '',
-        topicId: null,
-      },
+  topics: (category.topics || []).map(mapTopicRow),
 });
 
 const mapAccessMember = (member) => ({
@@ -195,31 +168,17 @@ async function request(path, options = {}) {
 export const forumApi = {
   async getHomeFeed() {
     const feed = await request('/api/home/feed');
-    const mapSection = (section) => ({
-      id: section.id,
-      title: section.title,
-      defaultCategoryId: section.default_category_id ?? null,
-      topics: (section.topics || []).map(mapTopicRow),
-    });
     return {
-      specialSections: (feed.special_sections || []).map(mapSection),
-      sections: (feed.sections || []).map(mapSection),
+      specialCategories: (feed.special_categories || []).map(mapCategory),
+      categories: (feed.categories || []).map(mapCategory),
       popularTopics: (feed.popular_topics || []).map(mapTopicRow),
       communityMembersCount: feed.community_members_count ?? 0,
       todayActiveMembersCount: feed.today_active_members_count ?? 0,
     };
   },
 
-  async getSection(id) {
-    const section = await request(`/api/sections/${id}`);
-    return {
-      id: section.id,
-      title: section.title,
-      isTopic: Boolean(section.is_topic),
-      categories: (section.categories || []).map(
-        mapCategoryRow,
-      ),
-    };
+  async getCategory(id) {
+    return mapCategory(await request(`/api/categories/${id}`));
   },
 
   async getTopic(id, { page = 1, pageSize } = {}) {
@@ -235,8 +194,6 @@ export const forumApi = {
       id: topic.id,
       title: topic.title,
       description: topic.description || '',
-      section: topic.section?.title || '',
-      sectionId: topic.section?.id,
       category: topic.category?.title || '',
       categoryId: topic.category?.id,
       isClosed: Boolean(topic.is_closed),
@@ -347,20 +304,6 @@ export const forumApi = {
     return topics.map(mapTopicRow);
   },
 
-  async getForum(id) {
-    const category = await request(`/api/categories/${id}`);
-    return {
-      id: category.id,
-      title: category.title,
-      description: category.description || '',
-      section: category.section?.title || '',
-      sectionId: category.section?.id,
-      isRestricted: Boolean(category.is_restricted),
-      canManage: Boolean(category.can_manage),
-      topicList: (category.topics || []).map(mapTopicRow),
-    };
-  },
-
   async createTopic(
     categoryId,
     {
@@ -388,59 +331,13 @@ export const forumApi = {
     });
   },
 
-  async createCategory(
-    sectionId,
-    {
-      title,
-      description,
-      isRestricted = false,
-      allowedUserUids = [],
-    },
-  ) {
-    const payload = {
-      title,
-      is_restricted: Boolean(isRestricted),
-      allowed_user_uids: allowedUserUids,
-    };
-    if (description != null && description !== '') {
-      payload.description = description;
-    }
-    return request(
-      `/api/sections/${sectionId}/categories`,
-      {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      },
-    );
-  },
-
-  async createSection({ title, isTopic = false }) {
-    return request('/api/sections', {
+  async createCategory({ title, isTopic = false }) {
+    return request('/api/categories', {
       method: 'POST',
       body: JSON.stringify({
         title,
         is_topic: Boolean(isTopic),
       }),
-    });
-  },
-
-  async updateSection(
-    sectionId,
-    { position, isTopic, title } = {},
-  ) {
-    const payload = {};
-    if (position !== undefined) {
-      payload.position = Number(position);
-    }
-    if (isTopic !== undefined) {
-      payload.is_topic = Boolean(isTopic);
-    }
-    if (title !== undefined) {
-      payload.title = title;
-    }
-    return request(`/api/sections/${sectionId}`, {
-      method: 'PATCH',
-      body: JSON.stringify(payload),
     });
   },
 
@@ -465,36 +362,6 @@ export const forumApi = {
       initials: user.initials,
       avatarUrl: user.avatar_url || null,
     }));
-  },
-
-  async getCategoryMembers(categoryId) {
-    const members = await request(
-      `/api/categories/${categoryId}/members`,
-    );
-    return (members || []).map(mapAccessMember);
-  },
-
-  async setCategoryMembers(categoryId, userUids) {
-    const members = await request(
-      `/api/categories/${categoryId}/members`,
-      {
-        method: 'PUT',
-        body: JSON.stringify({ user_uids: userUids }),
-      },
-    );
-    return (members || []).map(mapAccessMember);
-  },
-
-  async setCategoryVisibility(categoryId, isRestricted) {
-    return request(
-      `/api/categories/${categoryId}/visibility`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify({
-          is_restricted: Boolean(isRestricted),
-        }),
-      },
-    );
   },
 
   async getTopicMembers(topicId) {

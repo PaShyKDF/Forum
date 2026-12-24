@@ -21,7 +21,7 @@ from forum.domain.schemas.topics import (
 from forum.service_layer import unit_of_work
 from forum.service_layer.access_control import (
     filter_visible_topics,
-    require_category_read,
+    require_category,
     require_topic_read,
 )
 from forum.service_layer.assemblers import (
@@ -296,20 +296,14 @@ async def handle_create_topic_command(
         CreateTopicResponse с id новой темы.
 
     Raises:
-        EntityNotFoundError: Если категория недоступна
-            или не найдена.
+        EntityNotFoundError: Если категория не найдена.
         TopicTitleExistsError: Если название занято.
         DomainError: Пустые title/body или создание
             скрытой/закрытой темы не-админом.
         RateLimitExceededError: Если превышены лимиты
             создания тем.
     """
-    category = await require_category_read(
-        uow,
-        command.category_id,
-        user_uid=command.author_id,
-        is_admin=command.is_admin,
-    )
+    category = await require_category(uow, command.category_id)
 
     is_restricted = bool(command.is_restricted)
     is_closed = bool(command.is_closed)

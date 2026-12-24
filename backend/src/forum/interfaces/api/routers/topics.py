@@ -66,7 +66,7 @@ async def get_topics(
     ),
     is_topic: bool | None = Query(
         None,
-        description='True — темы специальных разделов',
+        description='True — темы специальных категорий',
     ),
     filter_name: str | None = Query(
         None,
@@ -83,7 +83,7 @@ async def get_topics(
 
     Args:
         category_id: ID категории или None.
-        is_topic: фильтр специальных разделов или None.
+        is_topic: фильтр специальных категорий или None.
         filter_name: active | participated или None.
         current_user: текущий пользователь или None.
         message_bus: Depends MessageBus.

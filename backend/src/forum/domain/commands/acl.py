@@ -7,16 +7,6 @@ from forum.domain.commands.base import Command
 
 
 @dataclass
-class SetCategoryMembersCommand(Command):
-    """Заменить whitelist пользователей категории."""
-
-    category_id: int
-    user_uids: list[uuid.UUID]
-    actor_uid: uuid.UUID
-    is_admin: bool = False
-
-
-@dataclass
 class SetTopicMembersCommand(Command):
     """Заменить whitelist пользователей темы."""
 
@@ -27,28 +17,10 @@ class SetTopicMembersCommand(Command):
 
 
 @dataclass
-class GetCategoryMembersCommand(Command):
-    """Список допущенных к категории."""
-
-    category_id: int
-    is_admin: bool = False
-
-
-@dataclass
 class GetTopicMembersCommand(Command):
     """Список допущенных к теме."""
 
     topic_id: int
-    is_admin: bool = False
-
-
-@dataclass
-class SetCategoryVisibilityCommand(Command):
-    """Скрыть/открыть категорию (is_restricted)."""
-
-    category_id: int
-    is_restricted: bool
-    actor_uid: uuid.UUID
     is_admin: bool = False
 
 

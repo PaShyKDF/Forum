@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from forum.adapters.repositories.base import SQLAlchemyRepository
-from forum.domain.models import Category, Post, Topic
+from forum.domain.models import Post, Topic
 from forum.service_layer.timeutils import utc_now_naive
 
 
@@ -192,7 +192,7 @@ class TopicRepository(SQLAlchemyRepository[Topic, int]):
         topic_id: int,
     ) -> Topic | None:
         """
-        Активная тема с категорией, разделом и автором.
+        Активная тема с категорией и автором.
 
         Args:
             topic_id: ID темы.
@@ -207,9 +207,7 @@ class TopicRepository(SQLAlchemyRepository[Topic, int]):
                 Topic.is_active.is_(True),
             )
             .options(
-                selectinload(Topic.category).selectinload(
-                    Category.section,
-                ),
+                selectinload(Topic.category),
                 selectinload(Topic.author),
             )
         )

@@ -9,7 +9,6 @@ from forum.domain.schemas.categories import (
     TopicSummaryResponse,
 )
 from forum.domain.schemas.posts import PaginatedPostsResponse
-from forum.domain.schemas.sections import SectionBriefResponse
 
 
 class CategoryBriefResponse(BaseSchema):
@@ -94,10 +93,6 @@ class TopicDetailResponse(BaseSchema):
         0,
         description='Все активные сообщения темы, с ответами',
     )
-    section: SectionBriefResponse | None = Field(
-        None,
-        description='Раздел (хлебные крошки)',
-    )
     category: CategoryBriefResponse = Field(
         ...,
         description='Категория темы',
@@ -158,7 +153,7 @@ class CreateTopicRequest(BaseSchema):
 
 
 class VisibilityUpdateRequest(BaseSchema):
-    """Скрыть или открыть категорию/тему."""
+    """Скрыть или открыть тему."""
 
     is_restricted: bool = Field(
         ...,

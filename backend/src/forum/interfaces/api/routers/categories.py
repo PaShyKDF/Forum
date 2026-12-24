@@ -1,21 +1,18 @@
+"""API категорий форума и главной."""
+
 from fastapi import APIRouter, Depends, Query, Request, Response
 
 from forum.domain import commands
 from forum.domain.exceptions import DomainError
 from forum.domain.schemas import (
-    CategoryDetailResponse,
     CategoryResponse,
+    CategoryTopicsResponse,
+    CreateCategoryRequest,
+    CreateCategoryResponse,
     CreateTopicRequest,
     CreateTopicResponse,
-    HomeResponse,
-    UpdateCategoryTitleRequest,
-    UpdateCategoryTitleResponse,
-)
-from forum.domain.schemas.categories import HomeFeedResponse
-from forum.domain.schemas.topics import (
-    AccessMemberResponse,
-    MembersUpdateRequest,
-    VisibilityUpdateRequest,
+    HomeFeedResponse,
+    UpdateCategoryRequest,
 )
 from forum.domain.schemas.users import UserResponse
 from forum.interfaces.api.error_mapping import (
@@ -47,55 +44,20 @@ home_router = APIRouter(
 @home_router.get(
     '/home/feed',
     response_model=HomeFeedResponse,
-    summary='Главная без категорий',
+    summary='Главная',
     description=(
-        'Разделы с темами (по просмотрам) и популярные темы '
-        'обычных разделов. Категории скрыты.'
+        'Категории с темами (по просмотрам) и популярные темы '
+        'обычных категорий.'
     ),
 )
 async def get_home_feed(
-    message_bus: MessageBus = Depends(get_message_bus),
-    current_user: UserResponse | None = Depends(
-        get_optional_current_user,
-    ),
-) -> HomeFeedResponse:
-    """
-    Отдаёт разделы с темами для новой главной.
-
-    Args:
-        message_bus: Depends MessageBus.
-        current_user: текущий пользователь или None.
-
-    Returns:
-        HomeFeedResponse.
-    """
-    return await message_bus.handle(
-        commands.GetHomeFeedCommand(
-            current_user_uid=(
-                current_user.uid if current_user else None
-            ),
-            is_admin=bool(current_user and current_user.is_admin),
-        ),
-    )
-
-
-@home_router.get(
-    '/home',
-    response_model=HomeResponse,
-    summary='Контент главной страницы',
-    description=(
-        'Специальные и обычные разделы форума. '
-        'Сортировка по position ASC.'
-    ),
-)
-async def get_home(
     request: Request,
     response: Response,
     message_bus: MessageBus = Depends(get_message_bus),
     current_user: UserResponse | None = Depends(
         get_optional_current_user,
     ),
-) -> HomeResponse:
+) -> HomeFeedResponse:
     """
     Отдаёт контент главной и учитывает визит гостя.
 
@@ -108,7 +70,7 @@ async def get_home(
         current_user: текущий пользователь или None.
 
     Returns:
-        HomeResponse со специальными и обычными разделами.
+        HomeFeedResponse.
     """
     track_result = await message_bus.handle(
         commands.TrackGuestVisitCommand(
@@ -124,13 +86,11 @@ async def get_home(
     if track_result.set_cookie and track_result.anon_id:
         set_anon_cookie(response, track_result.anon_id)
     return await message_bus.handle(
-        commands.GetHomeCommand(
+        commands.GetHomeFeedCommand(
             current_user_uid=(
                 current_user.uid if current_user else None
             ),
-            is_admin=bool(
-                current_user and current_user.is_admin,
-            ),
+            is_admin=bool(current_user and current_user.is_admin),
         ),
     )
 
@@ -140,51 +100,80 @@ async def get_home(
     response_model=list[CategoryResponse],
     summary='Список категорий',
     description=(
-        'Фильтр section_id и сортировка по position '
+        'Фильтр is_topic и сортировка по position '
         'от меньшей к большей.'
     ),
 )
 async def get_categories(
-    section_id: int | None = Query(
+    is_topic: bool | None = Query(
         None,
-        description='ID раздела для фильтрации',
-    ),
-    current_user: UserResponse | None = Depends(
-        get_optional_current_user,
+        description=(
+            'True — специальные категории, '
+            'False — обычные'
+        ),
     ),
     message_bus: MessageBus = Depends(get_message_bus),
 ) -> list[CategoryResponse]:
     """
-    Возвращает список категорий с учётом доступа.
+    Возвращает список категорий форума.
 
     Args:
-        section_id: ID раздела для фильтра или None.
-        current_user: текущий пользователь или None.
+        is_topic: True — специальные, False — обычные,
+            None — все.
         message_bus: Depends MessageBus.
 
     Returns:
         Список CategoryResponse (position ASC).
     """
-    command = commands.GetCategoriesCommand(
-        section_id=section_id,
-        current_user_uid=(
-            current_user.uid if current_user else None
-        ),
-        is_admin=bool(
-            current_user and current_user.is_admin,
-        ),
-    )
+    command = commands.GetCategoriesCommand(is_topic=is_topic)
     return await message_bus.handle(command)
+
+
+@router.post(
+    '',
+    response_model=CreateCategoryResponse,
+    summary='Создать категорию',
+    description=(
+        'Только администратор. Категория встаёт '
+        'в конец выбранной шкалы.'
+    ),
+    status_code=201,
+)
+async def create_category(
+    payload: CreateCategoryRequest,
+    current_user: UserResponse = Depends(get_forum_admin),
+    message_bus: MessageBus = Depends(get_message_bus),
+) -> CreateCategoryResponse:
+    """
+    Создаёт категорию форума (только админ).
+
+    Args:
+        payload: title и is_topic.
+        current_user: администратор форума.
+        message_bus: Depends MessageBus.
+
+    Returns:
+        CreateCategoryResponse созданной категории.
+
+    Raises:
+        HTTPException: при доменной ошибке.
+    """
+    command = commands.CreateCategoryCommand(
+        title=payload.title,
+        is_topic=payload.is_topic,
+        is_admin=True,
+    )
+    try:
+        return await message_bus.handle(command)
+    except DomainError as error:
+        raise_http_from_domain(error)
 
 
 @router.get(
     '/{category_id}',
-    response_model=CategoryDetailResponse,
+    response_model=CategoryTopicsResponse,
     summary='Категория со списком тем',
-    description=(
-        'Страница категории: темы по position ASC '
-        'со счётчиками и последним сообщением.'
-    ),
+    description='Страница категории: темы по просмотрам.',
 )
 async def get_category_by_id(
     category_id: int,
@@ -192,9 +181,9 @@ async def get_category_by_id(
         get_optional_current_user,
     ),
     message_bus: MessageBus = Depends(get_message_bus),
-) -> CategoryDetailResponse:
+) -> CategoryTopicsResponse:
     """
-    Возвращает категорию и список тем в ней.
+    Возвращает категорию со списком тем.
 
     Args:
         category_id: ID категории.
@@ -202,10 +191,10 @@ async def get_category_by_id(
         message_bus: Depends MessageBus.
 
     Returns:
-        CategoryDetailResponse.
+        CategoryTopicsResponse.
 
     Raises:
-        HTTPException: при доменной ошибке доступа/наличия.
+        HTTPException: 404, если категории нет.
     """
     command = commands.GetCategoryByIdCommand(
         category_id=category_id,
@@ -224,34 +213,41 @@ async def get_category_by_id(
 
 @router.patch(
     '/{category_id}',
-    response_model=UpdateCategoryTitleResponse,
-    summary='Изменить название категории',
-    description='Только администратор форума.',
+    response_model=CategoryResponse,
+    summary='Обновить категорию',
+    description=(
+        'Только администратор. Можно менять title, '
+        'position и/или is_topic. Смена is_topic '
+        'ставит категорию в конец новой шкалы. '
+        'Смена position сдвигает соседей.'
+    ),
 )
-async def update_category_title(
+async def update_category(
     category_id: int,
-    payload: UpdateCategoryTitleRequest,
+    payload: UpdateCategoryRequest,
     current_user: UserResponse = Depends(get_forum_admin),
     message_bus: MessageBus = Depends(get_message_bus),
-) -> UpdateCategoryTitleResponse:
+) -> CategoryResponse:
     """
-    Меняет название категории.
+    Обновляет название, позицию или шкалу категории.
 
     Args:
         category_id: ID категории.
-        payload: новое название.
+        payload: title, position и/или is_topic.
         current_user: администратор форума.
         message_bus: Depends MessageBus.
 
     Returns:
-        UpdateCategoryTitleResponse с новым title.
+        CategoryResponse обновлённой категории.
 
     Raises:
         HTTPException: при доменной ошибке.
     """
-    command = commands.UpdateCategoryTitleCommand(
+    command = commands.UpdateCategoryCommand(
         category_id=category_id,
         title=payload.title,
+        position=payload.position,
+        is_topic=payload.is_topic,
         is_admin=True,
     )
     try:
@@ -304,117 +300,5 @@ async def create_topic(
     )
     try:
         return await message_bus.handle(command)
-    except DomainError as error:
-        raise_http_from_domain(error)
-
-
-@router.get(
-    '/{category_id}/members',
-    response_model=list[AccessMemberResponse],
-    summary='Допущенные к категории',
-)
-async def get_category_members(
-    category_id: int,
-    current_user: UserResponse = Depends(get_forum_admin),
-    message_bus: MessageBus = Depends(get_message_bus),
-) -> list[AccessMemberResponse]:
-    """
-    Список пользователей с допуском к категории.
-
-    Args:
-        category_id: ID категории.
-        current_user: администратор форума.
-        message_bus: Depends MessageBus.
-
-    Returns:
-        Список AccessMemberResponse.
-
-    Raises:
-        HTTPException: при доменной ошибке доступа/наличия.
-    """
-    try:
-        return await message_bus.handle(
-            commands.GetCategoryMembersCommand(
-                category_id=category_id,
-                is_admin=True,
-            ),
-        )
-    except DomainError as error:
-        raise_http_from_domain(error)
-
-
-@router.put(
-    '/{category_id}/members',
-    response_model=list[AccessMemberResponse],
-    summary='Обновить допуск к категории',
-)
-async def set_category_members(
-    category_id: int,
-    payload: MembersUpdateRequest,
-    current_user: UserResponse = Depends(get_forum_admin),
-    message_bus: MessageBus = Depends(get_message_bus),
-) -> list[AccessMemberResponse]:
-    """
-    Задаёт whitelist допущенных к категории.
-
-    Args:
-        category_id: ID категории.
-        payload: список user_uids.
-        current_user: администратор форума.
-        message_bus: Depends MessageBus.
-
-    Returns:
-        Обновлённый список AccessMemberResponse.
-
-    Raises:
-        HTTPException: при доменной ошибке доступа/наличия.
-    """
-    try:
-        return await message_bus.handle(
-            commands.SetCategoryMembersCommand(
-                category_id=category_id,
-                user_uids=payload.user_uids,
-                actor_uid=current_user.uid,
-                is_admin=True,
-            ),
-        )
-    except DomainError as error:
-        raise_http_from_domain(error)
-
-
-@router.patch(
-    '/{category_id}/visibility',
-    summary='Скрыть или открыть категорию',
-)
-async def set_category_visibility(
-    category_id: int,
-    payload: VisibilityUpdateRequest,
-    current_user: UserResponse = Depends(get_forum_admin),
-    message_bus: MessageBus = Depends(get_message_bus),
-) -> dict:
-    """
-    Делает категорию скрытой или открытой для всех.
-
-    Args:
-        category_id: ID категории.
-        payload: флаг is_restricted.
-        current_user: администратор форума.
-        message_bus: Depends MessageBus.
-
-    Returns:
-        Словарь с результатом команды.
-
-    Raises:
-        HTTPException: при доменной ошибке доступа/наличия.
-    """
-    try:
-        return await message_bus.handle(
-            commands.SetCategoryVisibilityCommand(
-                category_id=category_id,
-                is_restricted=payload.is_restricted,
-                actor_uid=current_user.uid,
-                is_admin=True,
-            ),
-        )
     except DomainError as error:
         raise_http_from_domain(error)

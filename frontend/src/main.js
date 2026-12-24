@@ -5,12 +5,12 @@ import { notificationsApi } from './services/notifications-api.js';
 import { rulesSections } from './content/rules.js';
 import {
   accountDeletedTemplate,
+  categoryTemplate,
   chatListItemTemplate,
   chatsPageTemplate,
   contactTemplate,
-  forumTemplate,
   homeTemplate,
-  sectionsTemplate,
+  categoriesTemplate,
   listTemplate,
   notFoundTemplate,
   paginationTemplate,
@@ -19,11 +19,10 @@ import {
   publicProfileTemplate,
   registrationDeniedTemplate,
   repliesBlockTemplate,
-  postLinkHash,
+  postLinkPath,
   repliesToggleInner,
   repliesToggleLabel,
   rulesTemplate,
-  sectionTemplate,
   supportTemplate,
   topicTemplate,
 } from './ui/templates.js';
@@ -98,8 +97,8 @@ const routes = {
       isAuthenticated: Boolean(currentUser),
       isAdmin: Boolean(currentUser?.is_admin),
     }),
-  '/sections': async () =>
-    sectionsTemplate(await forumApi.getHomeFeed(), {
+  '/categories': async () =>
+    categoriesTemplate(await forumApi.getHomeFeed(), {
       isAuthenticated: Boolean(currentUser),
       isAdmin: Boolean(currentUser?.is_admin),
     }),
@@ -154,8 +153,8 @@ function clearCookie(name) {
 
 function applyLoginNotice() {
   const noticeRoutes = {
-    'account-deleted': '#/account-deleted',
-    'registration-denied': '#/registration-denied',
+    'account-deleted': '/account-deleted',
+    'registration-denied': '/registration-denied',
   };
   const fromCookie = readCookie('forum_login_notice');
   const fromQuery = new URLSearchParams(
@@ -170,38 +169,33 @@ function applyLoginNotice() {
     return;
   }
   clearCookie('forum_login_notice');
-  const url = new URL(window.location.href);
-  url.searchParams.delete('notice');
-  const cleanSearch = url.searchParams.toString();
-  const cleanPath = cleanSearch
-    ? `${url.pathname}?${cleanSearch}`
-    : url.pathname;
-  window.history.replaceState(null, '', cleanPath + target);
+  window.history.replaceState(null, '', target);
 }
 
 const scrollPositions = new Map();
 let historyNavigation = false;
 
-const currentPath = () => {
-  let path = location.hash.replace(/^#/, '') || '/';
-  path = path.split('?')[0];
-  if (!path.startsWith('/')) {
-    path = `/${path}`;
-  }
-  if (path.length > 1 && path.endsWith('/')) {
-    path = path.slice(0, -1);
-  }
-  return path;
-};
+const currentPath = () => location.pathname.replace(/\/+$/, '') || '/';
 
-const currentQuery = () => {
-  const raw = location.hash.replace(/^#/, '') || '/';
-  const qIndex = raw.indexOf('?');
-  if (qIndex < 0) {
-    return new URLSearchParams();
+const currentQuery = () => new URLSearchParams(location.search);
+
+const currentUrl = () => location.pathname + location.search;
+
+// Переход внутри сайта без перезагрузки страницы.
+function navigate(url) {
+  scrollPositions.set(currentPath(), window.scrollY);
+  if (url !== currentUrl()) {
+    history.pushState(null, '', url);
   }
-  return new URLSearchParams(raw.slice(qIndex + 1));
-};
+  return render();
+}
+
+// Старые ссылки вида /#/topic/1 (закладки, сообщения) → /topic/1.
+function upgradeHashUrl() {
+  if (/^#\/(?!\/)/.test(location.hash)) {
+    history.replaceState(null, '', location.hash.slice(1));
+  }
+}
 
 const formatBadgeCount = (count) => {
   const value = Number(count) || 0;
@@ -369,7 +363,7 @@ function updateHeaderAuth() {
     loginButton.dataset.auth = 'guest';
     loginButton.setAttribute(
       'href',
-      authApi.startUrl(location.hash || '#/'),
+      authApi.startUrl(currentUrl()),
     );
     loginButton.setAttribute('title', 'Войти');
     loginButton.setAttribute('aria-label', 'Войти');
@@ -521,7 +515,7 @@ function renderQuotedBlock(postEl, quoted) {
     ? 'post-quote__author user-link'
     : 'post-quote__author';
   if (quoted.authorUid) {
-    authorEl.href = `#/users/${quoted.authorUid}`;
+    authorEl.href = `/users/${quoted.authorUid}`;
   }
   authorEl.textContent = quoted.author || '';
   const textLink = document.createElement('a');
@@ -612,14 +606,14 @@ async function copyPostLink(postEl, button) {
     ? null
     : postEl.parentElement?.closest('[data-post-id][data-is-root="1"]');
   const parentId = parentEl ? Number(parentEl.dataset.postId) : null;
-  const hash = postLinkHash({
+  const path = postLinkPath({
     topicId: topicState.id,
     postId: Number(postEl.dataset.postId),
     page: topicState.posts?.page || 1,
     parentId,
     repliesPage: topicState.repliesCache.get(parentId)?.page || 1,
   });
-  const url = `${location.origin}${location.pathname}${hash}`;
+  const url = `${location.origin}${path}`;
   try {
     // Clipboard API есть только на https и localhost.
     await navigator.clipboard.writeText(url);
@@ -694,8 +688,7 @@ async function openNotification(item) {
   if (item.repliesPage && item.repliesPage > 1) {
     params.set('rpage', String(item.repliesPage));
   }
-  location.hash =
-    `#/topic/${item.topicId}?${params.toString()}`;
+  void navigate(`/topic/${item.topicId}?${params.toString()}`);
 }
 
 async function changeRootsPage(page) {
@@ -805,7 +798,7 @@ async function handleTopicClick(event) {
   if (loginAction) {
     event.preventDefault();
     location.href = authApi.startUrl(
-      location.hash || '#/',
+      currentUrl(),
     );
     return;
   }
@@ -1310,15 +1303,15 @@ function setNewTopicFormVisible(
   }
 }
 
-// Поле поиска по разделу: пока только показ/скрытие, без логики поиска.
-function setSectionSearchVisible(section, visible) {
-  const box = section?.querySelector('.topic-section__search');
+// Поле поиска по категории: пока только показ/скрытие, без логики поиска.
+function setCategorySearchVisible(category, visible) {
+  const box = category?.querySelector('.topic-section__search');
   if (!box) {
     return;
   }
   box.hidden = !visible;
-  section
-    .querySelector('[data-action="toggle-section-search"]')
+  category
+    .querySelector('[data-action="toggle-category-search"]')
     ?.setAttribute('aria-expanded', String(visible));
   if (visible) {
     box.querySelector('input')?.focus();
@@ -1331,70 +1324,16 @@ function setNewCategoryFormVisible(form, visible) {
   }
   form.classList.toggle('is-open', visible);
   if (visible) {
-    initRichTextEditor(form);
-    form.querySelector('[name="title"]')?.focus();
-    return;
-  }
-  form.reset();
-  clearEditor(findEditorSurface(form));
-  hideRichToolbar();
-  showError(form, '');
-  const aclBox = form.querySelector('[data-new-category-acl]');
-  if (aclBox) {
-    aclBox.hidden = true;
-  }
-  const members = form.querySelector(
-    '[data-new-category-members]',
-  );
-  if (members) {
-    members.innerHTML = '';
-  }
-  const results = form.querySelector(
-    '[data-new-category-results]',
-  );
-  if (results) {
-    results.hidden = true;
-    results.innerHTML = '';
-  }
-}
-
-function setNewSectionFormVisible(form, visible) {
-  if (!form) {
-    return;
-  }
-  form.classList.toggle('is-open', visible);
-  if (visible) {
     form.querySelector('[name="title"]')?.focus();
     return;
   }
   form.reset();
   showError(form, '');
-}
-
-function findDraftAclForm(node) {
-  return (
-    node?.closest('[data-new-topic-form]')
-    || node?.closest('[data-new-category-form]')
-    || null
-  );
 }
 
 function draftAclHosts(form) {
   if (!form) {
     return {};
-  }
-  if (form.matches('[data-new-category-form]')) {
-    return {
-      members: form.querySelector(
-        '[data-new-category-members]',
-      ),
-      results: form.querySelector(
-        '[data-new-category-results]',
-      ),
-      search: form.querySelector(
-        '[data-new-category-search]',
-      ),
-    };
   }
   return {
     members: form.querySelector('[data-new-topic-members]'),
@@ -1462,17 +1401,13 @@ async function loadAclPanel(panel) {
   if (!panel) {
     return;
   }
-  const entity = panel.dataset.aclEntity;
   const id = Number(panel.dataset.aclId);
   const membersHost = panel.querySelector('[data-acl-members]');
   const resultsHost = panel.querySelector('[data-acl-results]');
   const searchInput = panel.querySelector('[data-acl-search]');
   showAclError(panel, '');
   try {
-    const members =
-      entity === 'category'
-        ? await forumApi.getCategoryMembers(id)
-        : await forumApi.getTopicMembers(id);
+    const members = await forumApi.getTopicMembers(id);
     renderMemberChips(membersHost, members);
     if (resultsHost && searchInput) {
       await runAclSearch(searchInput, resultsHost, membersHost);
@@ -1483,14 +1418,10 @@ async function loadAclPanel(panel) {
 }
 
 async function saveAclMembers(panel) {
-  const entity = panel.dataset.aclEntity;
   const id = Number(panel.dataset.aclId);
   const uids = getDraftMemberUids(
     panel.querySelector('[data-acl-members]'),
   );
-  if (entity === 'category') {
-    return forumApi.setCategoryMembers(id, uids);
-  }
   return forumApi.setTopicMembers(id, uids);
 }
 
@@ -1535,26 +1466,12 @@ async function runAclSearch(input, resultsHost, selectedHost) {
 }
 
 async function handleForumClick(event) {
-  const forumPage = event.target.closest('[data-forum-page]');
   const actionBtn = event.target.closest('[data-action]');
   if (!actionBtn) {
     return;
   }
   const action = actionBtn.dataset.action;
 
-  if (action === 'open-new-topic') {
-    if (!forumPage) {
-      return;
-    }
-    if (!currentUser) {
-      location.href = authApi.startUrl(
-        location.hash || '#/',
-      );
-      return;
-    }
-    setNewTopicFormVisible(true);
-    return;
-  }
   if (action === 'cancel-new-topic') {
     setNewTopicFormVisible(
       false,
@@ -1562,35 +1479,34 @@ async function handleForumClick(event) {
     );
     return;
   }
-  if (action === 'open-section-topic') {
+  if (action === 'open-category-topic') {
     if (!currentUser) {
-      location.href = authApi.startUrl(location.hash || '#/');
+      location.href = authApi.startUrl(currentUrl());
       return;
     }
-    const section = actionBtn.closest('[data-section-block]');
-    const form = section?.querySelector('[data-new-topic-form]');
+    const category = actionBtn.closest('[data-category-block]');
+    const form = category?.querySelector('[data-new-topic-form]');
     const open = !form?.classList.contains('is-open');
-    setSectionSearchVisible(section, false);
+    setCategorySearchVisible(category, false);
     setNewTopicFormVisible(open, form);
     return;
   }
-  if (action === 'toggle-section-search') {
-    const section = actionBtn.closest('[data-section-block]');
-    const box = section?.querySelector('.topic-section__search');
+  if (action === 'toggle-category-search') {
+    const category = actionBtn.closest('[data-category-block]');
+    const box = category?.querySelector('.topic-section__search');
     const open = Boolean(box?.hidden);
-    const form = section?.querySelector('[data-new-topic-form].is-open');
+    const form = category?.querySelector('[data-new-topic-form].is-open');
     if (open && form) {
       setNewTopicFormVisible(false, form);
     }
-    setSectionSearchVisible(section, open);
+    setCategorySearchVisible(category, open);
     return;
   }
   if (action === 'open-new-category') {
     if (!currentUser?.is_admin) {
       return;
     }
-    const section = actionBtn.closest('[data-section-block]');
-    const form = section?.querySelector(
+    const form = document.querySelector(
       '[data-new-category-form]',
     );
     setNewCategoryFormVisible(form, true);
@@ -1601,113 +1517,20 @@ async function handleForumClick(event) {
     setNewCategoryFormVisible(form, false);
     return;
   }
-  if (action === 'open-new-section') {
-    if (!currentUser?.is_admin) {
-      return;
-    }
-    const form = document.querySelector(
-      '[data-new-section-form]',
-    );
-    setNewSectionFormVisible(form, true);
-    return;
-  }
-  if (action === 'cancel-new-section') {
-    const form = actionBtn.closest('[data-new-section-form]');
-    setNewSectionFormVisible(form, false);
-    return;
-  }
-  if (action === 'transfer-section') {
-    if (!currentUser?.is_admin) {
-      return;
-    }
-    const sectionId = Number(actionBtn.dataset.sectionId);
-    const isTopic = actionBtn.dataset.isTopic === '1';
-    actionBtn.disabled = true;
-    try {
-      await forumApi.updateSection(sectionId, { isTopic });
-      await render();
-    } catch (error) {
-      window.alert(error.message);
-    } finally {
-      actionBtn.disabled = false;
-    }
-    return;
-  }
-  if (action === 'open-edit-section-title') {
-    if (!currentUser?.is_admin) {
-      return;
-    }
-    const section = actionBtn.closest('[data-section-block]');
-    const form = section?.querySelector(
-      '[data-edit-section-title-form]',
-    );
-    const titleEl = section?.querySelector(
-      '[data-section-title]',
-    );
-    if (form) {
-      form.hidden = false;
-      section.classList.add('is-editing-title');
-      const input = form.querySelector('[name="title"]');
-      if (input) {
-        input.value = titleEl?.textContent?.trim() || '';
-        input.focus();
-        input.select();
-      }
-      showError(form, '');
-    }
-    return;
-  }
-  if (action === 'cancel-edit-section-title') {
-    const form = actionBtn.closest(
-      '[data-edit-section-title-form]',
-    );
-    const section = form?.closest('[data-section-block]');
-    if (form) {
-      form.hidden = true;
-      section?.classList.remove('is-editing-title');
-      showError(form, '');
-    }
-    return;
-  }
-  if (action === 'submit-edit-section-title') {
-    if (!currentUser?.is_admin) {
-      return;
-    }
-    const form = actionBtn.closest(
-      '[data-edit-section-title-form]',
-    );
-    const section = form?.closest('[data-section-block]');
-    const sectionId = Number(section?.dataset.sectionId);
-    const input = form?.querySelector('[name="title"]');
-    const title = input?.value?.trim() || '';
-    if (!title) {
-      showError(form, 'Введите название раздела');
-      return;
-    }
-    actionBtn.disabled = true;
-    try {
-      await forumApi.updateSection(sectionId, { title });
-      await render();
-    } catch (error) {
-      showError(form, error.message);
-    } finally {
-      actionBtn.disabled = false;
-    }
-    return;
-  }
   if (action === 'open-edit-category-title') {
-    if (!forumPage || !currentUser?.is_admin) {
+    if (!currentUser?.is_admin) {
       return;
     }
-    const form = forumPage.querySelector(
+    const category = actionBtn.closest('[data-category-block]');
+    const form = category?.querySelector(
       '[data-edit-category-title-form]',
     );
-    const titleEl = forumPage.querySelector(
+    const titleEl = category?.querySelector(
       '[data-category-title]',
     );
     if (form) {
       form.hidden = false;
-      forumPage.classList.add('is-editing-title');
+      category.classList.add('is-editing-title');
       const input = form.querySelector('[name="title"]');
       if (input) {
         input.value = titleEl?.textContent?.trim() || '';
@@ -1722,10 +1545,10 @@ async function handleForumClick(event) {
     const form = actionBtn.closest(
       '[data-edit-category-title-form]',
     );
-    const page = form?.closest('[data-forum-page]');
+    const category = form?.closest('[data-category-block]');
     if (form) {
       form.hidden = true;
-      page?.classList.remove('is-editing-title');
+      category?.classList.remove('is-editing-title');
       showError(form, '');
     }
     return;
@@ -1737,8 +1560,8 @@ async function handleForumClick(event) {
     const form = actionBtn.closest(
       '[data-edit-category-title-form]',
     );
-    const page = form?.closest('[data-forum-page]');
-    const categoryId = Number(page?.dataset.categoryId);
+    const category = form?.closest('[data-category-block]');
+    const categoryId = Number(category?.dataset.categoryId);
     const input = form?.querySelector('[name="title"]');
     const title = input?.value?.trim() || '';
     if (!title) {
@@ -1756,27 +1579,9 @@ async function handleForumClick(event) {
     }
     return;
   }
-  if (action === 'toggle-category-visibility' && forumPage) {
-    const categoryId = Number(forumPage.dataset.categoryId);
-    const currentlyRestricted =
-      actionBtn.dataset.restricted === '1';
-    actionBtn.disabled = true;
-    try {
-      await forumApi.setCategoryVisibility(
-        categoryId,
-        !currentlyRestricted,
-      );
-      await render();
-    } catch (error) {
-      window.alert(error.message);
-    } finally {
-      actionBtn.disabled = false;
-    }
-    return;
-  }
   if (action === 'acl-remove-member') {
     const panel = actionBtn.closest('[data-acl-panel]');
-    const form = findDraftAclForm(actionBtn);
+    const form = actionBtn.closest('[data-new-topic-form]');
     const draft = draftAclHosts(form);
     const host =
       panel?.querySelector('[data-acl-members]')
@@ -1809,7 +1614,7 @@ async function handleForumClick(event) {
   }
   if (action === 'acl-pick-user') {
     const panel = actionBtn.closest('[data-acl-panel]');
-    const form = findDraftAclForm(actionBtn);
+    const form = actionBtn.closest('[data-new-topic-form]');
     const draft = draftAclHosts(form);
     const membersHost =
       panel?.querySelector('[data-acl-members]')
@@ -1866,7 +1671,7 @@ async function handleForumSubmit(event) {
   event.preventDefault();
   if (!currentUser) {
     location.href = authApi.startUrl(
-      location.hash || '#/',
+      currentUrl(),
     );
     return;
   }
@@ -1911,7 +1716,7 @@ async function handleForumSubmit(event) {
       isClosed,
       allowedUserUids,
     });
-    location.hash = `#/topic/${created.id}`;
+    void navigate(`/topic/${created.id}`);
   } catch (error) {
     showError(form, error.message);
   } finally {
@@ -1932,64 +1737,11 @@ async function handleNewCategorySubmit(event) {
   if (!currentUser?.is_admin) {
     return;
   }
-  const sectionId = Number(form.dataset.sectionId);
   const title =
     form.querySelector('[name="title"]')?.value?.trim()
     || '';
-  const description = readRichBody(form);
   if (!title) {
     showError(form, 'Введите название категории');
-    return;
-  }
-  const isRestricted = Boolean(
-    form.querySelector('[name="is_restricted"]')?.checked,
-  );
-  const allowedUserUids = getDraftMemberUids(
-    form.querySelector('[data-new-category-members]')
-    || form,
-  );
-  const submitBtn = form.querySelector(
-    'button[type="submit"]',
-  );
-  if (submitBtn) {
-    submitBtn.disabled = true;
-  }
-  try {
-    const created = await forumApi.createCategory(
-      sectionId,
-      {
-        title,
-        description: description || undefined,
-        isRestricted,
-        allowedUserUids,
-      },
-    );
-    location.hash = `#/forum/${created.id}`;
-  } catch (error) {
-    showError(form, error.message);
-  } finally {
-    if (submitBtn) {
-      submitBtn.disabled = false;
-    }
-  }
-}
-
-async function handleNewSectionSubmit(event) {
-  const form = event.target.closest(
-    '[data-new-section-form]',
-  );
-  if (!form) {
-    return;
-  }
-  event.preventDefault();
-  if (!currentUser?.is_admin) {
-    return;
-  }
-  const title =
-    form.querySelector('[name="title"]')?.value?.trim()
-    || '';
-  if (!title) {
-    showError(form, 'Введите название раздела');
     return;
   }
   const isTopic = Boolean(
@@ -2002,46 +1754,8 @@ async function handleNewSectionSubmit(event) {
     submitBtn.disabled = true;
   }
   try {
-    await forumApi.createSection({ title, isTopic });
-    setNewSectionFormVisible(form, false);
-    await render();
-  } catch (error) {
-    showError(form, error.message);
-  } finally {
-    if (submitBtn) {
-      submitBtn.disabled = false;
-    }
-  }
-}
-
-async function handleSectionPositionSubmit(event) {
-  const form = event.target.closest(
-    '[data-section-position-form]',
-  );
-  if (!form) {
-    return;
-  }
-  event.preventDefault();
-  if (!currentUser?.is_admin) {
-    return;
-  }
-  const sectionId = Number(form.dataset.sectionId);
-  const positionRaw = form.querySelector(
-    '[name="position"]',
-  )?.value;
-  const position = Number(positionRaw);
-  if (!Number.isInteger(position) || position < 1) {
-    showError(form, 'Введите целое число >= 1');
-    return;
-  }
-  const submitBtn = form.querySelector(
-    'button[type="submit"]',
-  );
-  if (submitBtn) {
-    submitBtn.disabled = true;
-  }
-  try {
-    await forumApi.updateSection(sectionId, { position });
+    await forumApi.createCategory({ title, isTopic });
+    setNewCategoryFormVisible(form, false);
     await render();
   } catch (error) {
     showError(form, error.message);
@@ -2535,7 +2249,8 @@ async function refreshActiveChat(
 
 async function openDirectChat(userUid) {
   const chat = await chatsApi.getOrCreateDirectChat(userUid);
-  location.hash = `#/chats/${chat.id}`;
+  history.replaceState(null, '', `/chats/${chat.id}`);
+  await render();
 }
 
 async function handleChatSubmit(event) {
@@ -2545,7 +2260,7 @@ async function handleChatSubmit(event) {
   }
   event.preventDefault();
   if (!currentUser) {
-    location.href = authApi.startUrl('#/chats');
+    location.href = authApi.startUrl('/chats');
     return;
   }
   const chatId = Number(form.dataset.chatId);
@@ -2589,18 +2304,18 @@ async function render() {
 
   if (path === '/login') {
     location.replace(
-      authApi.startUrl(location.hash || '#/'),
+      authApi.startUrl(currentUrl()),
     );
     return;
   }
 
   if (path === '/profile' && !currentUser) {
-    location.href = authApi.startUrl('#/profile');
+    location.href = authApi.startUrl('/profile');
     return;
   }
 
   if (path === '/participated' && !currentUser) {
-    location.href = authApi.startUrl('#/participated');
+    location.href = authApi.startUrl('/participated');
     return;
   }
 
@@ -2608,7 +2323,7 @@ async function render() {
     (path === '/chats' || path.startsWith('/chats/'))
     && !currentUser
   ) {
-    location.href = authApi.startUrl(location.hash || '#/chats');
+    location.href = authApi.startUrl(currentUrl());
     return;
   }
 
@@ -2617,8 +2332,7 @@ async function render() {
     '<div class="page-loader"><i></i><span>Загружаем…</span></div>';
   try {
     const topicMatch = path.match(/^\/topic\/(\d+)$/);
-    const forumMatch = path.match(/^\/forum\/(\d+)$/);
-    const sectionMatch = path.match(/^\/section\/(\d+)$/);
+    const categoryMatch = path.match(/^\/category\/(\d+)$/);
     const userMatch = path.match(
       /^\/users\/([0-9a-fA-F-]{36})$/,
     );
@@ -2649,24 +2363,13 @@ async function render() {
           repliesPage: Number(query.get('rpage') || 1) || 1,
         };
       }
-    } else if (forumMatch) {
-      const forum = await forumApi.getForum(forumMatch[1]);
-      // ?list=1 (breadcrumb) — показать список, чтобы можно было создать ещё тему
-      if (forum.topicList.length === 1 && !query.has('list')) {
-        location.replace(`#/topic/${forum.topicList[0].id}`);
-        return;
-      }
-      page = forumTemplate(
-        forum,
+    } else if (categoryMatch) {
+      page = categoryTemplate(
+        await forumApi.getCategory(categoryMatch[1]),
         {
           isAuthenticated: Boolean(currentUser),
           isAdmin: Boolean(currentUser?.is_admin),
         },
-      );
-    } else if (sectionMatch) {
-      page = sectionTemplate(
-        await forumApi.getSection(sectionMatch[1]),
-        { isAdmin: Boolean(currentUser?.is_admin) },
       );
     } else if (userMatch) {
       const profile = await forumApi.getUserProfile(
@@ -2711,7 +2414,7 @@ async function render() {
         <span>◌</span>
         <h1>Не удалось загрузить данные</h1>
         <p>${message}</p>
-        <a class="button" href="#/">На главную</a>
+        <a class="button" href="/">На главную</a>
       </section>
     `;
   } finally {
@@ -2838,9 +2541,17 @@ document
   });
 
 document.addEventListener('click', (event) => {
-  const link = event.target.closest('a[href^="#/"]');
-  if (link) {
-    scrollPositions.set(currentPath(), window.scrollY);
+  const link = event.target.closest('a[href^="/"]');
+  if (
+    link
+    && !event.defaultPrevented
+    && !link.target
+    && !/^\/(\/|(api|admin|auth)(\/|$))/.test(link.getAttribute('href'))
+    && event.button === 0
+    && !(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+  ) {
+    event.preventDefault();
+    void navigate(link.getAttribute('href'));
   }
   const notifyRoot = document.querySelector('.header-notify');
   if (
@@ -2858,14 +2569,12 @@ app.addEventListener('click', (event) => {
 
 app.addEventListener('input', (event) => {
   const restrictedToggle = event.target.closest(
-    '[data-new-topic-restricted], [data-new-category-restricted]',
+    '[data-new-topic-restricted]',
   );
   if (restrictedToggle) {
-    const form = findDraftAclForm(restrictedToggle);
+    const form = restrictedToggle.closest('[data-new-topic-form]');
     const draft = draftAclHosts(form);
-    const aclBox =
-      form?.querySelector('[data-new-topic-acl]')
-      || form?.querySelector('[data-new-category-acl]');
+    const aclBox = form?.querySelector('[data-new-topic-acl]');
     if (aclBox) {
       aclBox.hidden = !restrictedToggle.checked;
       if (
@@ -2885,15 +2594,13 @@ app.addEventListener('input', (event) => {
   }
 
   const aclSearch = event.target.closest('[data-acl-search]');
-  const draftSearch = event.target.closest(
-    '[data-new-topic-search], [data-new-category-search]',
-  );
+  const draftSearch = event.target.closest('[data-new-topic-search]');
   const input = aclSearch || draftSearch;
   if (!input) {
     return;
   }
   const panel = input.closest('[data-acl-panel]');
-  const form = findDraftAclForm(input);
+  const form = input.closest('[data-new-topic-form]');
   const draft = draftAclHosts(form);
   const resultsHost =
     panel?.querySelector('[data-acl-results]')
@@ -2916,8 +2623,6 @@ app.addEventListener('submit', (event) => {
   void handleTopicSubmit(event);
   void handleForumSubmit(event);
   void handleNewCategorySubmit(event);
-  void handleNewSectionSubmit(event);
-  void handleSectionPositionSubmit(event);
   void handleProfileSubmit(event);
   void handleChatSubmit(event);
   void handleSupportSubmit(event);
@@ -2933,7 +2638,7 @@ app.addEventListener('click', (event) => {
   ) {
     event.preventDefault();
     location.href = authApi.startUrl(
-      location.hash || '#/',
+      currentUrl(),
     );
   }
 });
@@ -2950,8 +2655,9 @@ if (headerLogoutButton) {
 
 window.addEventListener('popstate', () => {
   historyNavigation = true;
+  upgradeHashUrl();
+  void render();
 });
-window.addEventListener('hashchange', render);
 
 // Меню «⋯» темы закрывается кликом снаружи и клавишей Esc.
 function closeTopicMenus(except = null) {
@@ -2971,6 +2677,7 @@ document.addEventListener('keydown', (event) => {
 });
 
 void (async () => {
+  upgradeHashUrl();
   applyLoginNotice();
   await refreshSession();
   await render();

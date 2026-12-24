@@ -12,18 +12,14 @@ from forum.domain.models import (
     DirectChat,
     DirectMessage,
     Post,
-    Section,
     Topic,
     TopicNotification,
     User,
 )
 from forum.domain.schemas.categories import (
     AuthorResponse,
-    CategoryDetailResponse,
     CategoryResponse,
-    HomeResponse,
     LastPostResponse,
-    SectionDetailResponse,
     TopicSummaryResponse,
 )
 from forum.domain.schemas.chats import (
@@ -41,10 +37,6 @@ from forum.domain.schemas.posts import (
     PostItemResponse,
     QuotedPostResponse,
 )
-from forum.domain.schemas.sections import (
-    SectionBriefResponse,
-    SectionResponse,
-)
 from forum.domain.schemas.topics import (
     CategoryBriefResponse,
     PostResponse,
@@ -61,17 +53,6 @@ from forum.service_layer.user_deletion import (
     public_display_name,
     public_initials,
 )
-
-
-def _category_core_fields(category: Category) -> dict:
-    """Общие поля категории для response-схем."""
-    return {
-        'id': category.id,
-        'title': category.title,
-        'description': category.description,
-        'position': category.position,
-        'section_id': category.section_id,
-    }
 
 
 def build_last_post(
@@ -185,153 +166,23 @@ def first_post_excerpt(body: str) -> str:
     return text[:FIRST_POST_EXCERPT_LENGTH].rstrip() + '…'
 
 
-def build_section_response(
-    section: Section,
-) -> SectionResponse:
-    """
-    Краткая карточка раздела.
-
-    Args:
-        section: ORM Section.
-
-    Returns:
-        SectionResponse.
-    """
-    return SectionResponse(
-        id=section.id,
-        title=section.title,
-        position=section.position,
-        is_topic=section.is_topic,
-    )
-
-
-def build_section_detail(
-    section: Section,
-    categories: list[CategoryResponse],
-) -> SectionDetailResponse:
-    """
-    Страница раздела со списком категорий.
-
-    Args:
-        section: ORM Section.
-        categories: уже собранные CategoryResponse.
-
-    Returns:
-        SectionDetailResponse.
-    """
-    return SectionDetailResponse(
-        id=section.id,
-        title=section.title,
-        position=section.position,
-        is_topic=section.is_topic,
-        categories=categories,
-    )
-
-
-def build_home_response(
-    special_sections: list[SectionDetailResponse],
-    sections: list[SectionDetailResponse],
-    *,
-    community_members_count: int = 0,
-    today_active_members_count: int = 0,
-) -> HomeResponse:
-    """
-    Главная: спец. и обычные разделы с категориями.
-
-    Args:
-        special_sections: разделы is_topic=True с категориями.
-        sections: обычные разделы с категориями.
-        community_members_count: всего участников.
-        today_active_members_count: активных за сегодня.
-
-    Returns:
-        HomeResponse.
-    """
-    return HomeResponse(
-        special_sections=special_sections,
-        sections=sections,
-        community_members_count=community_members_count,
-        today_active_members_count=today_active_members_count,
-    )
-
-
 def build_category_response(
     category: Category,
-    *,
-    topics_count: int = 0,
-    posts_count: int = 0,
-    views_count: int = 0,
-    last_post: Post | None = None,
 ) -> CategoryResponse:
     """
-    Карточка категории со счётчиками и last_post.
+    Краткая карточка категории.
 
     Args:
         category: ORM Category.
-        topics_count: число активных тем.
-        posts_count: число активных сообщений.
-        views_count: сумма просмотров видимых тем.
-        last_post: последнее сообщение (с topic и author).
 
     Returns:
         CategoryResponse.
     """
-    last_post_response = None
-    if (
-        last_post is not None
-        and last_post.topic is not None
-    ):
-        last_post_response = build_last_post(
-            last_post.topic,
-            last_post,
-        )
     return CategoryResponse(
-        **_category_core_fields(category),
-        is_restricted=bool(
-            getattr(category, 'is_restricted', False),
-        ),
-        can_manage=False,
-        topics_count=topics_count,
-        posts_count=posts_count,
-        views_count=views_count,
-        last_post=last_post_response,
-    )
-
-
-def build_category_detail(
-    category: Category,
-    topics: list[TopicSummaryResponse],
-    *,
-    can_manage: bool = False,
-) -> CategoryDetailResponse:
-    """
-    Страница категории со списком тем.
-
-    Args:
-        category: ORM Category.
-        topics: TopicSummaryResponse по position.
-        can_manage: админские кнопки в UI.
-
-    Returns:
-        CategoryDetailResponse.
-    """
-    section = None
-    if category.section is not None:
-        section = SectionBriefResponse(
-            id=category.section.id,
-            title=category.section.title,
-        )
-    return CategoryDetailResponse(
         id=category.id,
         title=category.title,
-        description=category.description,
         position=category.position,
-        is_restricted=bool(
-            getattr(category, 'is_restricted', False),
-        ),
-        can_manage=can_manage,
-        section=section,
-        topics=topics,
+        is_topic=category.is_topic,
     )
 
 
@@ -690,16 +541,6 @@ def build_topic_detail(
     Returns:
         TopicDetailResponse.
     """
-    section = None
-    category = topic.category
-    if (
-        category is not None
-        and getattr(category, 'section', None) is not None
-    ):
-        section = SectionBriefResponse(
-            id=category.section.id,
-            title=category.section.title,
-        )
     return TopicDetailResponse(
         id=topic.id,
         title=topic.title,
@@ -723,7 +564,6 @@ def build_topic_detail(
         ),
         created_at=getattr(topic, 'created_at', None),
         posts_count=posts_count,
-        section=section,
         category=CategoryBriefResponse(
             id=topic.category.id,
             title=topic.category.title,
