@@ -502,13 +502,19 @@ export const homeTemplate = (
   return `${homeWelcome(feed)}${special}${popularBlock}`;
 };
 
+// Стрелка меняет категорию местами с соседом; у края списка соседа нет.
+const moveButton = (id, title, neighbour, direction) => {
+  const label = direction === 'up' ? 'Поднять' : 'Опустить';
+  return `<button type="button" class="topic-section__tool" data-action="move-category" data-category-id="${id}" data-direction="${direction}" data-position="${neighbour?.position ?? ''}" aria-label="${label} категорию «${escapeHtml(title)}»" title="${label}"${neighbour ? '' : ' disabled'}>${svgIcon(`<path d="${direction === 'up' ? 'm18 15-6-6-6 6' : 'm6 9 6 6 6-6'}"/>`)}</button>`;
+};
+
 // «Все категории»: только выбор категории, специальные первыми; темы — на её странице.
 export const categoriesTemplate = (feed, { isAdmin = false } = {}) => {
-  const rows = [...(feed.specialCategories || []), ...(feed.categories || [])]
-    .map(({ id, title, topics }) => `<li><a href="/category/${id}">
+  const rows = [feed.specialCategories || [], feed.categories || []]
+    .flatMap((group) => group.map(({ id, title, topics }, i) => `<li><a href="/category/${id}">
       ${categoryMark(id)}<span class="category-list__title">${escapeHtml(title)}</span>
       <span class="category-list__count">${format(topics.length)} ${plural(topics.length, ['тема', 'темы', 'тем'])}</span>
-    </a></li>`)
+    </a>${isAdmin ? `<span class="category-list__move">${moveButton(id, title, group[i - 1], 'up')}${moveButton(id, title, group[i + 1], 'down')}</span>` : ''}</li>`))
     .join('');
   return `${isAdmin ? homeAdminToolsMarkup() : ''}<section class="topic-section">
     <div class="topic-section__head"><h1>Все категории</h1></div>

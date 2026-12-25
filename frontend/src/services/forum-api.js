@@ -68,6 +68,7 @@ const mapTopicRow = (topic) => ({
 const mapCategory = (category) => ({
   id: category.id,
   title: category.title,
+  position: category.position,
   topics: (category.topics || []).map(mapTopicRow),
 });
 
@@ -353,6 +354,14 @@ export const forumApi = {
     return request(`/api/categories/${categoryId}`, {
       method: 'PATCH',
       body: JSON.stringify({ title }),
+    });
+  },
+
+  // Соседей внутри своей шкалы (специальные / обычные) сдвигает бэкенд.
+  async moveCategory(categoryId, position) {
+    return request(`/api/categories/${categoryId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ position }),
     });
   },
 

@@ -1563,6 +1563,29 @@ async function handleForumClick(event) {
     setNewCategoryFormVisible(form, false);
     return;
   }
+  if (action === 'move-category') {
+    const { categoryId, direction, position } = actionBtn.dataset;
+    const buttons = app.querySelectorAll('[data-action="move-category"]');
+    const disabled = [...buttons].filter((button) => button.disabled);
+    buttons.forEach((button) => { button.disabled = true; });
+    try {
+      await forumApi.moveCategory(categoryId, Number(position));
+      void refreshSideCategories();
+      // Без render(): заставка загрузки сбивала бы прокрутку на каждом шаге
+      const page = await routes['/categories']();
+      if (currentPath() !== '/categories') {
+        return;
+      }
+      app.innerHTML = page;
+      const moved = `[data-action="move-category"][data-category-id="${categoryId}"]:enabled`;
+      (app.querySelector(`${moved}[data-direction="${direction}"]`)
+        || app.querySelector(moved))?.focus();
+    } catch (error) {
+      window.alert(error.message);
+      buttons.forEach((button) => { button.disabled = disabled.includes(button); });
+    }
+    return;
+  }
   if (action === 'delete-category') {
     if (!currentUser?.is_admin) {
       return;

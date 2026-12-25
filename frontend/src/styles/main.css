@@ -2043,9 +2043,14 @@ body::before{content:'';position:fixed;top:0;left:0;right:0;height:100vh;height:
 /* «Все категории»: список для выбора */
 .category-list{max-width:760px;margin:0 auto;padding:0;list-style:none;overflow:hidden;background:rgba(255,255,255,.9);border:1px solid rgba(255,255,255,.7);border-radius:14px;box-shadow:0 6px 22px rgba(24,60,48,.1)}
 .category-list li+li{border-top:1px solid var(--line)}
-.category-list a{display:flex;align-items:center;gap:14px;padding:18px 22px;color:var(--forest);text-decoration:none}
+.category-list li{display:flex;align-items:center}
+.category-list a{flex:1;min-width:0;display:flex;align-items:center;gap:14px;padding:18px 22px;color:var(--forest);text-decoration:none}
 .category-list a:hover{background:var(--mint)}
 .category-list a:focus-visible{outline:2px solid var(--green);outline-offset:-2px;border-radius:14px}
 .category-list i{flex:none;width:12px;height:12px;border-radius:3px}
 .category-list__title{flex:1;min-width:0;font-size:17px;font-weight:700;overflow-wrap:anywhere}
 .category-list__count{flex:none;color:var(--muted);font-size:14px}
+.category-list__move{flex:none;display:flex;gap:2px;padding-right:12px}
+.category-list__move .topic-section__tool{width:38px;height:38px}
+.category-list__move .topic-section__tool:disabled{opacity:.3;background:none;cursor:default}
+@media (max-width:520px){.category-list a{padding:16px 8px 16px 16px;gap:10px}.category-list__move{padding-right:6px}}
