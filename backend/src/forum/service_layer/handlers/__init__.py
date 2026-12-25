@@ -2,6 +2,7 @@ from collections.abc import Callable
 
 from forum.domain import commands, events
 from forum.service_layer.handlers.acl import (
+    handle_delete_topic_command,
     handle_get_topic_members_command,
     handle_search_users_command,
     handle_set_topic_closed_command,
@@ -13,6 +14,7 @@ from forum.service_layer.handlers.auth import (
 )
 from forum.service_layer.handlers.categories import (
     handle_create_category_command,
+    handle_delete_category_command,
     handle_get_categories_command,
     handle_get_category_by_id_command,
     handle_get_home_feed_command,
@@ -110,6 +112,9 @@ def get_command_handlers() -> dict[
         commands.UpdateCategoryCommand: (
             handle_update_category_command
         ),
+        commands.DeleteCategoryCommand: (
+            handle_delete_category_command
+        ),
         commands.GetTopicsCommand: handle_get_topics_command,
         commands.GetTopicByIdCommand: (
             handle_get_topic_by_id_command
@@ -198,6 +203,9 @@ def get_command_handlers() -> dict[
         ),
         commands.SetTopicClosedCommand: (
             handle_set_topic_closed_command
+        ),
+        commands.DeleteTopicCommand: (
+            handle_delete_topic_command
         ),
         commands.SearchUsersCommand: (
             handle_search_users_command

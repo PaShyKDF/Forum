@@ -205,7 +205,7 @@ function titleEditFormMarkup({
       <div class="title-edit__actions">
         <button
           class="button"
-          type="button"
+          type="submit"
           data-action="${submitAction}"
         >Сохранить</button>
         <button
@@ -450,6 +450,9 @@ function categoryTopicsBlock(category, { isAuthenticated = false, isAdmin = fals
     ? newTopicFormMarkup(category.id, { isAdmin, id: formId })
     : '';
   const editIcon = isAdmin ? titleEditIconMarkup('open-edit-category-title') : '';
+  const deleteButton = isAdmin
+    ? `<button type="button" class="topic-section__tool topic-section__tool--danger" data-action="delete-category" aria-label="Удалить категорию «${escapeHtml(category.title)}»" title="Удалить категорию">${svgIcon('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>')}</button>`
+    : '';
   const editForm = isAdmin
     ? titleEditFormMarkup({
         formAttr: 'data-edit-category-title-form',
@@ -466,6 +469,7 @@ function categoryTopicsBlock(category, { isAuthenticated = false, isAdmin = fals
         ${editIcon}
         <button type="button" class="topic-section__tool" data-action="toggle-category-search" aria-label="Поиск по категории" title="Поиск по категории" aria-expanded="false" aria-controls="${searchId}">${svgIcon('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>')}</button>
         ${plusButton}
+        ${deleteButton}
       </span>
     </div>
     ${editForm}
@@ -498,30 +502,38 @@ export const homeTemplate = (
   return `${homeWelcome(feed)}${special}${popularBlock}`;
 };
 
-// «Категории»: все категории подряд, специальные первыми, без групповых подписей.
-export const categoriesTemplate = (
-  feed,
-  { isAuthenticated = false, isAdmin = false } = {},
-) => {
-  const categories = [...(feed.specialCategories || []), ...(feed.categories || [])];
-  const adminTools = isAdmin ? homeAdminToolsMarkup() : '';
-  return `${adminTools}${
-    categories
-      .map((category) => categoryTopicsBlock(category, { isAuthenticated, isAdmin }))
-      .join('') || '<p class="replies__empty topic-cards__empty">Категорий пока нет</p>'
-  }`;
+// «Все категории»: только выбор категории, специальные первыми; темы — на её странице.
+export const categoriesTemplate = (feed, { isAdmin = false } = {}) => {
+  const rows = [...(feed.specialCategories || []), ...(feed.categories || [])]
+    .map(({ id, title, topics }) => `<li><a href="/category/${id}">
+      ${categoryMark(id)}<span class="category-list__title">${escapeHtml(title)}</span>
+      <span class="category-list__count">${format(topics.length)} ${plural(topics.length, ['тема', 'темы', 'тем'])}</span>
+    </a></li>`)
+    .join('');
+  return `${isAdmin ? homeAdminToolsMarkup() : ''}<section class="topic-section">
+    <div class="topic-section__head"><h1>Все категории</h1></div>
+    ${rows ? `<ul class="category-list">${rows}</ul>` : '<p class="replies__empty topic-cards__empty">Категорий пока нет</p>'}
+  </section>`;
 };
 
-// Цвет метки категории в меню: по номеру, чтобы не менялся при перестановке.
+// Цвет метки категории: по номеру, чтобы не менялся при перестановке.
 const CATEGORY_COLORS = ['#d6604d', '#246451', '#e0a030', '#c76b98', '#4f9d69', '#3f8fc0', '#8a6cc4', '#a97142', '#2fa39a', '#8d99a6'];
+const categoryMark = (id) =>
+  `<i style="background:${CATEGORY_COLORS[id % CATEGORY_COLORS.length]}"></i>`;
+
+const SIDE_CATEGORIES_LIMIT = 9;
 
 export const sideCategoriesTemplate = (categories) =>
   categories
+    .slice(0, SIDE_CATEGORIES_LIMIT)
     .map(
       ({ id, title }) =>
-        `<a href="/category/${id}"><i style="background:${CATEGORY_COLORS[id % CATEGORY_COLORS.length]}"></i><span>${escapeHtml(title)}</span></a>`,
+        `<a href="/category/${id}">${categoryMark(id)}<span>${escapeHtml(title)}</span></a>`,
     )
-    .join('');
+    .join('')
+  + (categories.length > SIDE_CATEGORIES_LIMIT
+    ? `<a href="/categories">${svgIcon('<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>')}<span>Все категории</span></a>`
+    : '');
 
 export const categoryTemplate = (category, options = {}) =>
   `<div class="breadcrumbs"><a href="/">Форум</a><span>›</span><a href="/categories">Категории</a><span>›</span><b>${escapeHtml(category.title)}</b></div>${categoryTopicsBlock(category, { ...options, heading: 'h1' })}`;
@@ -659,6 +671,13 @@ export const topicTemplate = (
         data-closed="${topic.isClosed ? '1' : '0'}"
       >${topic.isClosed ? 'Разрешить ответы' : 'Закрыть ответы'}</button>`
     : '';
+  const deleteBtn = topic.canManage
+    ? `<button
+        class="button button--soft topic-menu__danger"
+        type="button"
+        data-action="delete-topic"
+      >Удалить тему</button>`
+    : '';
   // Поле «Написать ответ…» раскрывается в полную форму (setComposeVisible в main.js).
   const composePill = canCompose
     ? `<button type="button" class="compose-pill" data-action="open-compose" data-compose-pill>
@@ -743,6 +762,7 @@ export const topicTemplate = (
             ${visibilityBtn}
             ${closedBtn}
             ${editTitleBtn}
+            ${deleteBtn}
           </div>
         </details>`
             : ''
@@ -1334,3 +1354,16 @@ export const rulesTemplate = (sections) => {
       ${body}
     </article>`;
 };
+
+// Окно подтверждения удаления; consent — текст обязательной галочки.
+export const deleteDialogTemplate = ({ title, text, consent = '' }) =>
+  `<form>
+    <h2 id="delete-dialog-title">${escapeHtml(title)}</h2>
+    <p>${escapeHtml(text)}</p>
+    ${consent ? `<label class="acl-toggle"><input type="checkbox" data-delete-consent><span>${escapeHtml(consent)}</span></label>` : ''}
+    <div class="delete-dialog__actions">
+      <button class="button button--danger" type="submit"${consent ? ' disabled' : ''}>Удалить</button>
+      <button class="button button--soft" type="button" data-delete-cancel autofocus>Отмена</button>
+    </div>
+    <p class="compose__error" data-error role="alert" hidden></p>
+  </form>`;

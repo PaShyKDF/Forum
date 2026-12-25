@@ -45,6 +45,14 @@ class SetTopicClosedCommand(Command):
 
 
 @dataclass
+class DeleteTopicCommand(Command):
+    """Удалить тему с сообщениями (админ)."""
+
+    topic_id: int
+    is_admin: bool = False
+
+
+@dataclass
 class SearchUsersCommand(Command):
     """Поиск пользователей для picker."""
 

@@ -4,6 +4,7 @@ from general.logger import log, logger
 
 from forum.domain import commands
 from forum.domain.exceptions import EntityNotFoundError
+from forum.domain.schemas.base import SuccessResponse
 from forum.domain.schemas.topics import AccessMemberResponse
 from forum.domain.schemas.users import UserResponse
 from forum.service_layer import unit_of_work
@@ -180,6 +181,33 @@ async def handle_set_topic_closed_command(
         'id': topic.id,
         'is_closed': topic.is_closed,
     }
+
+
+@log
+async def handle_delete_topic_command(
+    command: commands.DeleteTopicCommand,
+    uow: unit_of_work.AbstractUnitOfWork,
+) -> SuccessResponse:
+    """
+    Удаляет тему; сообщения, доступы и просмотры — каскадом в БД.
+
+    Args:
+        command: ID темы, is_admin.
+        uow: Unit of Work текущего запроса.
+
+    Returns:
+        SuccessResponse.
+
+    Raises:
+        PermissionDeniedError: Если вызывающий не админ.
+        EntityNotFoundError: Если тема не найдена.
+    """
+    require_admin(command.is_admin)
+    if not await uow.topic_repository.delete(command.topic_id):
+        raise EntityNotFoundError('Topic', command.topic_id)
+    await uow.commit()
+    logger.info('Удалена тема %s', command.topic_id)
+    return SuccessResponse(message='Тема удалена')
 
 
 @log

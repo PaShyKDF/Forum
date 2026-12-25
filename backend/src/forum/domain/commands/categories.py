@@ -48,3 +48,11 @@ class UpdateCategoryCommand(Command):
     position: int | None = None
     is_topic: bool | None = None
     is_admin: bool = False
+
+
+@dataclass
+class DeleteCategoryCommand(Command):
+    """Удалить категорию вместе с темами (админ)."""
+
+    category_id: int
+    is_admin: bool = False

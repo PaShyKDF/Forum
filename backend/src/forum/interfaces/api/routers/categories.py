@@ -14,6 +14,7 @@ from forum.domain.schemas import (
     HomeFeedResponse,
     UpdateCategoryRequest,
 )
+from forum.domain.schemas.base import SuccessResponse
 from forum.domain.schemas.users import UserResponse
 from forum.interfaces.api.error_mapping import (
     raise_http_from_domain,
@@ -252,6 +253,42 @@ async def update_category(
     )
     try:
         return await message_bus.handle(command)
+    except DomainError as error:
+        raise_http_from_domain(error)
+
+
+@router.delete(
+    '/{category_id}',
+    response_model=SuccessResponse,
+    summary='Удалить категорию',
+    description='Только администратор. Удаляются и все темы категории.',
+)
+async def delete_category(
+    category_id: int,
+    current_user: UserResponse = Depends(get_forum_admin),
+    message_bus: MessageBus = Depends(get_message_bus),
+) -> SuccessResponse:
+    """
+    Удаляет категорию безвозвратно (только админ).
+
+    Args:
+        category_id: ID.
+        current_user: администратор форума.
+        message_bus: Depends MessageBus.
+
+    Returns:
+        SuccessResponse.
+
+    Raises:
+        HTTPException: 404, если удалять нечего.
+    """
+    try:
+        return await message_bus.handle(
+            commands.DeleteCategoryCommand(
+                category_id=category_id,
+                is_admin=True,
+            ),
+        )
     except DomainError as error:
         raise_http_from_domain(error)
 

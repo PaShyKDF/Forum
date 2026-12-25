@@ -9,6 +9,7 @@ from forum.domain.exceptions import (
     EntityNotFoundError,
 )
 from forum.domain.models import Category
+from forum.domain.schemas.base import SuccessResponse
 from forum.domain.schemas.categories import (
     CategoryResponse,
     CategoryTopicsResponse,
@@ -24,6 +25,7 @@ from forum.service_layer.access_control import (
 )
 from forum.service_layer.assemblers import build_category_response
 from forum.service_layer.category_positions import (
+    handle_position_on_delete,
     handle_position_on_update,
     handle_scale_transfer,
 )
@@ -375,3 +377,44 @@ async def handle_update_category_command(
         category.is_topic,
     )
     return build_category_response(category)
+
+
+@log
+async def handle_delete_category_command(
+    command: commands.DeleteCategoryCommand,
+    uow: unit_of_work.AbstractUnitOfWork,
+) -> SuccessResponse:
+    """
+    Удаляет категорию; её темы и сообщения — каскадом в БД.
+
+    Args:
+        command: category_id, is_admin.
+        uow: Unit of Work текущего запроса.
+
+    Returns:
+        SuccessResponse.
+
+    Raises:
+        PermissionDeniedError: если вызывающий не админ.
+        EntityNotFoundError: если категория не найдена.
+    """
+    require_admin(command.is_admin)
+    category = await uow.category_repository.get_by_id(
+        command.category_id,
+    )
+    if category is None:
+        raise EntityNotFoundError(
+            'Category',
+            command.category_id,
+        )
+    is_topic = bool(category.is_topic)
+    position = int(category.position)
+    await uow.category_repository.delete(command.category_id)
+    await handle_position_on_delete(
+        uow,
+        is_topic=is_topic,
+        deleted_position=position,
+    )
+    await uow.commit()
+    logger.info('Удалена категория %s', command.category_id)
+    return SuccessResponse(message='Категория удалена')

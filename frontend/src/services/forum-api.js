@@ -356,6 +356,14 @@ export const forumApi = {
     });
   },
 
+  async deleteCategory(categoryId) {
+    return request(`/api/categories/${categoryId}`, { method: 'DELETE' });
+  },
+
+  async deleteTopic(topicId) {
+    return request(`/api/topics/${topicId}`, { method: 'DELETE' });
+  },
+
   async searchUsers(query = '', limit = 30) {
     const params = new URLSearchParams();
     params.set('q', query || '');

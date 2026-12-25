@@ -1,4 +1,4 @@
-"""Создаёт категорию «Общий», если её нет."""
+"""Создаёт категорию «Общий», если категорий нет совсем."""
 
 import asyncio
 
@@ -29,14 +29,11 @@ async def _bump_zero_positions(uow: UnitOfWork) -> None:
 
 
 async def ensure_default_category() -> None:
-    """Гарантирует категорию «Общий»."""
+    """Гарантирует хотя бы одну категорию; удалённую админом не возвращает."""
     async with UnitOfWork() as uow:
         await _bump_zero_positions(uow)
 
-        category = await uow.category_repository.get_by_title(
-            DEFAULT_CATEGORY_TITLE,
-        )
-        if category is None:
+        if not await uow.category_repository.get_all(limit=1):
             category = Category(
                 title=DEFAULT_CATEGORY_TITLE,
                 position=1,
@@ -44,9 +41,9 @@ async def ensure_default_category() -> None:
                 is_active=True,
             )
             await uow.category_repository.add(category)
+            print(f'Создана категория «{DEFAULT_CATEGORY_TITLE}»')
 
         await uow.commit()
-        print(f'Категория «{DEFAULT_CATEGORY_TITLE}» id={category.id}')
 
 
 if __name__ == '__main__':

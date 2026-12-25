@@ -1,6 +1,7 @@
 """Команды CQRS."""
 
 from .acl import (
+    DeleteTopicCommand,
     GetTopicMembersCommand,
     SearchUsersCommand,
     SetTopicClosedCommand,
@@ -11,6 +12,7 @@ from .auth import EnsureUserCommand
 from .base import Command, EchoTestCommand
 from .categories import (
     CreateCategoryCommand,
+    DeleteCategoryCommand,
     GetCategoriesCommand,
     GetCategoryByIdCommand,
     GetHomeFeedCommand,
@@ -101,5 +103,7 @@ __all__ = [
     'UpdateTopicTitleCommand',
     'UpdateUserProfileCommand',
     'UploadUserAvatarCommand',
+    'DeleteCategoryCommand',
+    'DeleteTopicCommand',
     'DeleteUserAvatarCommand',
 ]

@@ -5,6 +5,7 @@ import { notificationsApi } from './services/notifications-api.js';
 import { rulesSections } from './content/rules.js';
 import {
   accountDeletedTemplate,
+  deleteDialogTemplate,
   categoryTemplate,
   chatListItemTemplate,
   chatsPageTemplate,
@@ -100,7 +101,6 @@ const routes = {
     }),
   '/categories': async () =>
     categoriesTemplate(await forumApi.getHomeFeed(), {
-      isAuthenticated: Boolean(currentUser),
       isAdmin: Boolean(currentUser?.is_admin),
     }),
   '/active': async () =>
@@ -851,6 +851,23 @@ async function handleTopicClick(event) {
     return;
   }
 
+  if (actionBtn?.dataset.action === 'delete-topic') {
+    const { id, title } = topicState;
+    const categoryHref = app
+      .querySelector('.breadcrumbs a[href^="/category/"]')
+      ?.getAttribute('href');
+    openDeleteDialog({
+      title: `Удалить тему «${title}»?`,
+      text: 'Тема и все сообщения в ней удалятся навсегда. Отменить это нельзя.',
+      onConfirm: async () => {
+        await forumApi.deleteTopic(id);
+        history.replaceState(null, '', categoryHref || '/categories');
+        await render();
+      },
+    });
+    return;
+  }
+
   if (pageAction) {
     const pagination = pageAction.closest('[data-pagination]');
     if (!pagination) {
@@ -1464,6 +1481,36 @@ async function runAclSearch(input, resultsHost, selectedHost) {
   }
 }
 
+// Окно закрывается после успешного onConfirm; при ошибке остаётся с её текстом.
+function openDeleteDialog({ onConfirm, ...texts }) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'delete-dialog';
+  dialog.setAttribute('aria-labelledby', 'delete-dialog-title');
+  dialog.innerHTML = deleteDialogTemplate(texts);
+  const submit = dialog.querySelector('[type="submit"]');
+  const consent = dialog.querySelector('[data-delete-consent]');
+  consent?.addEventListener('change', () => {
+    submit.disabled = !consent.checked;
+  });
+  dialog
+    .querySelector('[data-delete-cancel]')
+    .addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => dialog.remove());
+  dialog.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    submit.disabled = true;
+    try {
+      await onConfirm();
+      dialog.close();
+    } catch (error) {
+      showError(dialog, error.message);
+      submit.disabled = false;
+    }
+  });
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
 async function handleForumClick(event) {
   const actionBtn = event.target.closest('[data-action]');
   if (!actionBtn) {
@@ -1516,6 +1563,28 @@ async function handleForumClick(event) {
     setNewCategoryFormVisible(form, false);
     return;
   }
+  if (action === 'delete-category') {
+    if (!currentUser?.is_admin) {
+      return;
+    }
+    const category = actionBtn.closest('[data-category-block]');
+    const { categoryId } = category.dataset;
+    const title = category.querySelector('[data-category-title]').textContent;
+    openDeleteDialog({
+      title: `Удалить категорию «${title}»?`,
+      text: 'Вместе с категорией навсегда удалятся все её темы и сообщения в них. Отменить это нельзя.',
+      consent: 'Я понимаю, что удаление категории удалит все её темы',
+      onConfirm: async () => {
+        await forumApi.deleteCategory(categoryId);
+        void refreshSideCategories();
+        if (currentPath() === `/category/${categoryId}`) {
+          history.replaceState(null, '', '/categories');
+        }
+        await render();
+      },
+    });
+    return;
+  }
   if (action === 'open-edit-category-title') {
     if (!currentUser?.is_admin) {
       return;
@@ -1553,6 +1622,8 @@ async function handleForumClick(event) {
     return;
   }
   if (action === 'submit-edit-category-title') {
+    // Enter в поле названия тоже приходит сюда: не даём форме перезагрузить страницу
+    event.preventDefault();
     if (!currentUser?.is_admin) {
       return;
     }

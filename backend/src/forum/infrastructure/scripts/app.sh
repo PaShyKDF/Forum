@@ -23,7 +23,7 @@ alembic -c forum/alembic.ini upgrade head
 
 echo "Миграции применены!"
 
-echo "Проверка категории «Общий»..."
+echo "Проверка, что есть хотя бы одна категория..."
 python -m forum.infrastructure.scripts.ensure_default_category
 
 if [[ "${FORUM_MODE}" == "PROD" ]]; then

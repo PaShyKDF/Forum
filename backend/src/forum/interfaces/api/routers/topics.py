@@ -16,6 +16,7 @@ from forum.domain.schemas import (
     TopicDetailResponse,
     TopicSummaryResponse,
 )
+from forum.domain.schemas.base import SuccessResponse
 from forum.domain.schemas.topics import (
     AccessMemberResponse,
     ClosedUpdateRequest,
@@ -481,6 +482,42 @@ async def set_topic_closed(
                 topic_id=topic_id,
                 is_closed=payload.is_closed,
                 actor_uid=current_user.uid,
+                is_admin=True,
+            ),
+        )
+    except DomainError as error:
+        raise_http_from_domain(error)
+
+
+@router.delete(
+    '/{topic_id}',
+    response_model=SuccessResponse,
+    summary='Удалить тему',
+    description='Только администратор. Удаляются и все сообщения темы.',
+)
+async def delete_topic(
+    topic_id: int,
+    current_user: UserResponse = Depends(get_forum_admin),
+    message_bus: MessageBus = Depends(get_message_bus),
+) -> SuccessResponse:
+    """
+    Удаляет тему безвозвратно (только админ).
+
+    Args:
+        topic_id: ID.
+        current_user: администратор форума.
+        message_bus: Depends MessageBus.
+
+    Returns:
+        SuccessResponse.
+
+    Raises:
+        HTTPException: 404, если удалять нечего.
+    """
+    try:
+        return await message_bus.handle(
+            commands.DeleteTopicCommand(
+                topic_id=topic_id,
                 is_admin=True,
             ),
         )
