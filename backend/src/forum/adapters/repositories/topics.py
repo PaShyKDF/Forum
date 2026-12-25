@@ -245,6 +245,45 @@ class TopicRepository(SQLAlchemyRepository[Topic, int]):
             for topic_id, count in result.all()
         }
 
+    async def get_recent_engagement(
+        self,
+        topic_ids: list[int],
+        *,
+        days: int = 30,
+    ) -> dict[int, tuple[int, int]]:
+        """
+        Сколько людей и сообщений было в темах за последние N дней.
+
+        Args:
+            topic_ids: список ID тем.
+            days: окно в днях (по умолчанию 30).
+
+        Returns:
+            Словарь topic_id → (разных авторов, сообщений).
+            Тем без свежих сообщений в нём нет.
+        """
+        if not topic_ids:
+            return {}
+
+        stmt = (
+            select(
+                Post.topic_id,
+                func.count(Post.author_id.distinct()),
+                func.count(Post.id),
+            )
+            .where(
+                Post.topic_id.in_(topic_ids),
+                Post.is_active.is_(True),
+                Post.created_at >= utc_now_naive() - timedelta(days=days),
+            )
+            .group_by(Post.topic_id)
+        )
+        result = await self.session.execute(stmt)
+        return {
+            topic_id: (authors, posts)
+            for topic_id, authors, posts in result.all()
+        }
+
     async def count_by_author(
         self,
         author_id: uuid.UUID,

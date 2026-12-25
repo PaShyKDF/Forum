@@ -63,6 +63,7 @@ def _make_uow(categories, topics, hidden_topic_ids=()):
     uow.topic_repository.get_posts_counts = AsyncMock(return_value={})
     uow.topic_repository.get_last_posts = AsyncMock(return_value={})
     uow.topic_repository.get_first_posts = AsyncMock(return_value={})
+    uow.topic_repository.get_recent_engagement = AsyncMock(return_value={})
     uow.user_repository.count_active_users = AsyncMock(return_value=10)
     uow.user_repository.count_active_since = AsyncMock(return_value=2)
     return uow, set(hidden_topic_ids)
@@ -117,6 +118,31 @@ async def test_popular_excludes_special_categories_and_is_topic(run_feed):
     assert [c.id for c in feed.special_categories] == [1]
     assert [t.id for t in feed.special_categories[0].topics] == [1]
     assert [t.id for t in feed.popular_topics] == [3, 5, 2]
+
+
+@pytest.mark.asyncio
+async def test_popular_by_recent_people_then_posts_then_views(run_feed):
+    uow, hidden = _make_uow(
+        categories=[(1, False)],
+        topics=[
+            _topic(1, 1, views=900),  # давно молчит
+            _topic(2, 1, views=1),  # спор двоих
+            _topic(3, 1, views=1),  # высказались многие
+            _topic(4, 1, views=5),
+            _topic(5, 1, views=9),
+            *(_topic(n, 1) for n in range(6, 20)),
+        ],
+    )
+    uow.topic_repository.get_recent_engagement.return_value = {
+        2: (2, 50), 3: (10, 10), 4: (1, 3), 5: (1, 3),
+    }
+    feed = await run_feed((uow, hidden))
+    ids = [t.id for t in feed.popular_topics]
+    assert ids[:5] == [3, 2, 5, 4, 1]
+    assert len(ids) == handlers.POPULAR_TOPICS_LIMIT
+    # Порядок внутри категории прежний — по просмотрам, без лимита
+    assert feed.categories[0].topics[0].id == 1
+    assert len(feed.categories[0].topics) == 19
 
 
 @pytest.mark.asyncio

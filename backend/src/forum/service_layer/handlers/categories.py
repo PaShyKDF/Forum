@@ -35,6 +35,10 @@ from forum.service_layer.handlers.topic_summaries import (
 from forum.service_layer.timeutils import moscow_today_start_utc
 
 
+# 4 ряда по 3 карточки на главной
+POPULAR_TOPICS_LIMIT = 12
+
+
 def _by_interest(item: TopicSummaryResponse) -> tuple:
     """Ключ сортировки: больше просмотров, затем свежее активность."""
     last = item.last_post.created_at.timestamp() if item.last_post else 0
@@ -139,8 +143,10 @@ async def handle_get_home_feed_command(
     """
     Главная: категории с темами и популярные темы.
 
-    Популярные — темы обычных категорий по просмотрам; темы
-    специальных категорий и темы с is_topic=True туда не попадают.
+    Популярные — темы обычных категорий: сначала где за 30 дней
+    писало больше разных людей, затем больше сообщений, затем
+    просмотров. Темы специальных категорий и темы с is_topic=True
+    туда не попадают.
 
     Args:
         command: uid зрителя и флаг is_admin.
@@ -165,16 +171,21 @@ async def handle_get_home_feed_command(
             is_topic=False,
         )
     ]
-    # shortcut: популярные без лимита, при сотнях тем добавить limit/пагинацию.
-    popular = sorted(
-        (
-            topic
-            for category in regular
-            for topic in category.topics
-            if not topic.is_topic
-        ),
-        key=_by_interest,
+    candidates = [
+        topic
+        for category in regular
+        for topic in category.topics
+        if not topic.is_topic
+    ]
+    engagement = await uow.topic_repository.get_recent_engagement(
+        [topic.id for topic in candidates],
     )
+
+    def by_popularity(topic: TopicSummaryResponse) -> tuple:
+        authors, posts = engagement.get(topic.id, (0, 0))
+        return (-authors, -posts, *_by_interest(topic))
+
+    popular = sorted(candidates, key=by_popularity)[:POPULAR_TOPICS_LIMIT]
     return HomeFeedResponse(
         special_categories=special,
         categories=regular,
