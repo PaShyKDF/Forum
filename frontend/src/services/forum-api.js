@@ -65,6 +65,15 @@ const mapTopicRow = (topic) => ({
       },
 });
 
+// Темы вне страницы своей категории: к каждой добавляется её категория.
+const mapTopicRowsWithCategory = (topics, categories) => {
+  const byId = new Map(categories.map(({ id, title }) => [id, { id, title }]));
+  return topics.map((topic) => ({
+    ...mapTopicRow(topic),
+    category: byId.get(topic.category_id),
+  }));
+};
+
 const mapCategory = (category) => ({
   id: category.id,
   title: category.title,
@@ -180,7 +189,10 @@ export const forumApi = {
     return {
       specialCategories: (feed.special_categories || []).map(mapCategory),
       categories: (feed.categories || []).map(mapCategory),
-      popularTopics: (feed.popular_topics || []).map(mapTopicRow),
+      popularTopics: mapTopicRowsWithCategory(
+        feed.popular_topics || [],
+        feed.categories || [],
+      ),
       communityMembersCount: feed.community_members_count ?? 0,
       todayActiveMembersCount: feed.today_active_members_count ?? 0,
     };
@@ -309,8 +321,11 @@ export const forumApi = {
     const path = query
       ? `/api/topics?${query}`
       : '/api/topics';
-    const topics = await request(path);
-    return topics.map(mapTopicRow);
+    const [topics, categories] = await Promise.all([
+      request(path),
+      request('/api/categories'),
+    ]);
+    return mapTopicRowsWithCategory(topics, categories);
   },
 
   async createTopic(

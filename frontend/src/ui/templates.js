@@ -410,7 +410,7 @@ const HOME_POPULAR_TITLE = 'Популярные темы';
 const HOME_WELCOME_TEXT =
   'Мировоззренческий форум, посвящённый изучению и обсуждению теории и практики случайных событий и их связи между собой, болезней, религий и течений.';
 
-// Карточка темы: название, описание, автор, начало первого сообщения, счётчики.
+// Карточка темы: категория (если карточка вне её страницы), название, описание, автор, начало первого сообщения, счётчики.
 function topicCard(item) {
   const href = `/topic/${item.id}`;
   const author = item.author;
@@ -424,7 +424,11 @@ function topicCard(item) {
     : '';
   const views = item.views ?? 0;
   const viewsLabel = `${format(views)} ${plural(views, ['просмотр', 'просмотра', 'просмотров'])}`;
+  const category = item.category
+    ? `<a class="topic-card__category" href="/category/${item.category.id}" title="Категория «${escapeHtml(item.category.title)}»">${categoryMark(item.category.id)}<span>${escapeHtml(item.category.title)}</span></a>`
+    : '';
   return `<article class="topic-card">
+    ${category}
     <h3 class="topic-card__title"><a href="${href}">${escapeHtml(item.title)}</a>${restrictedBadge(item.isRestricted)}</h3>
     ${item.description ? `<p class="topic-card__description">${escapeHtml(item.description)}</p>` : ''}
     ${authorHtml}

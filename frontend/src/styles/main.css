@@ -2054,3 +2054,10 @@ body::before{content:'';position:fixed;top:0;left:0;right:0;height:100vh;height:
 .category-list__move .topic-section__tool{width:38px;height:38px}
 .category-list__move .topic-section__tool:disabled{opacity:.3;background:none;cursor:default}
 @media (max-width:520px){.category-list a{padding:16px 8px 16px 16px;gap:10px}.category-list__move{padding-right:6px}}
+
+/* Категория в карточке темы: популярные, активные, с моим участием */
+.topic-card__category{align-self:flex-start;max-width:100%;display:flex;align-items:center;gap:8px;margin:-4px 0 0 -4px;padding:5px 12px 5px 10px;border-radius:999px;background:#e1eee4;color:#3f5a4d;font-size:12.5px;font-weight:700;line-height:1.4;text-decoration:none;transition:background .15s,color .15s}
+.topic-card__category:hover{background:#cfe3d5;color:var(--forest)}
+.topic-card__category:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.topic-card__category i{flex:none;width:9px;height:9px;border-radius:3px}
+.topic-card__category span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
