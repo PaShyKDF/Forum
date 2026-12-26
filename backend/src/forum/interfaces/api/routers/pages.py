@@ -82,7 +82,10 @@ def _fill_shell(
             f'<meta name="description" content="{escape(short)}" />'
             f'<link rel="canonical" href="{escape(_site_url() + path)}" />',
         ),
-        (r'(?<=aria-live="polite">)(?=</main>)', content),
+        (
+            r'(?<=aria-live="polite">)',
+            f'<div data-prerendered>{content}</div>',
+        ),
     )
     for pattern, value in replacements:
         # Функция, а не строка: в тексте тем бывают \1 и \g
@@ -96,7 +99,8 @@ def render_topic_page(shell: str, topic: TopicDetailResponse) -> str:
     """
     Вставляет в index.html заголовок, описание и сообщения темы.
 
-    Скрипты сайта потом заменяют этот текст обычной страницей.
+    Текст видят поисковики и браузеры без скриптов: остальным его
+    прячет main.css, а скрипты заменяют обычной страницей.
 
     Args:
         shell: содержимое frontend/index.html.
@@ -123,7 +127,7 @@ def render_topic_page(shell: str, topic: TopicDetailResponse) -> str:
         '<div class="breadcrumbs"><a href="/">Форум</a><span>›</span>'
         f'<a href="/category/{topic.category.id}">'
         f'{escape(topic.category.title)}</a></div>'
-        '<section class="topic-page" data-prerendered>'
+        '<section class="topic-page">'
         '<div class="topic-page__head"><div>'
         f'<h1>{escape(topic.title)}</h1>'
         f'<p class="topic-page__description">'
@@ -174,7 +178,7 @@ def render_category_page(
         content=(
             '<div class="breadcrumbs"><a href="/">Форум</a><span>›</span>'
             '<a href="/categories">Категории</a></div>'
-            '<section class="topic-page" data-prerendered>'
+            '<section class="topic-page">'
             '<div class="topic-page__head">'
             f'<h1>{escape(category.title)}</h1></div>'
             f'<div class="posts">{topics}</div></section>'

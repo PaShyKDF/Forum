@@ -6,6 +6,7 @@ from .acl import (
     SearchUsersCommand,
     SetTopicClosedCommand,
     SetTopicMembersCommand,
+    SetTopicSpecialCommand,
     SetTopicVisibilityCommand,
 )
 from .auth import EnsureUserCommand
@@ -102,6 +103,7 @@ __all__ = [
     'SendDirectMessageCommand',
     'SetTopicClosedCommand',
     'SetTopicMembersCommand',
+    'SetTopicSpecialCommand',
     'SetTopicVisibilityCommand',
     'TrackGuestVisitCommand',
     'TrackGuestVisitResult',

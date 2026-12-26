@@ -407,6 +407,8 @@ export const repliesBlockTemplate = (
 // Тексты приветствия на главной странице
 const HOME_WELCOME_TITLE = 'Добро пожаловать на форум';
 const HOME_FORUM_NAME = 'Диагностика кармы';
+const HOME_FORUM_SUBTITLE = 'Взгляд изнутри';
+const HOME_SPECIAL_TITLE = 'Специальные темы';
 const HOME_POPULAR_TITLE = 'Популярные темы';
 const HOME_WELCOME_TEXT =
   'Мировоззренческий форум, посвящённый изучению и обсуждению теории и практики случайных событий и их связи между собой, болезней, религий и течений.';
@@ -446,6 +448,8 @@ const topicCards = (items, emptyText) =>
     ? `<div class="topic-cards">${items.map(topicCard).join('')}</div>`
     : `<p class="replies__empty topic-cards__empty">${emptyText}</p>`;
 
+const STAR_ICON = '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/>';
+
 // Категория с темами: название по центру, справа «+» (новая тема) и поиск по категории.
 function categoryTopicsBlock(category, { isAuthenticated = false, isAdmin = false, heading = 'h2' } = {}) {
   const searchId = `category-search-${category.id}`;
@@ -455,6 +459,12 @@ function categoryTopicsBlock(category, { isAuthenticated = false, isAdmin = fals
     ? newTopicFormMarkup(category.id, { isAdmin, id: formId })
     : '';
   const editIcon = isAdmin ? titleEditIconMarkup('open-edit-category-title') : '';
+  const specialLabel = category.isSpecial
+    ? 'Убрать категорию из специальных'
+    : 'Сделать категорию специальной: на главной над популярными';
+  const specialButton = isAdmin
+    ? `<button type="button" class="topic-section__tool" data-action="toggle-category-special" aria-pressed="${Boolean(category.isSpecial)}" aria-label="${specialLabel}" title="${specialLabel}">${svgIcon(STAR_ICON)}</button>`
+    : '';
   const deleteButton = isAdmin
     ? `<button type="button" class="topic-section__tool topic-section__tool--danger" data-action="delete-category" aria-label="Удалить категорию «${escapeHtml(category.title)}»" title="Удалить категорию">${svgIcon(POST_ICONS.trash)}</button>`
     : '';
@@ -472,6 +482,7 @@ function categoryTopicsBlock(category, { isAuthenticated = false, isAdmin = fals
       <${heading}><span data-category-title>${escapeHtml(category.title)}</span></${heading}>
       <span class="topic-section__tools">
         ${editIcon}
+        ${specialButton}
         <button type="button" class="topic-section__tool" data-action="toggle-category-search" aria-label="Поиск по категории" title="Поиск по категории" aria-expanded="false" aria-controls="${searchId}">${svgIcon('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>')}</button>
         ${plusButton}
         ${deleteButton}
@@ -490,10 +501,10 @@ function categoryTopicsBlock(category, { isAuthenticated = false, isAdmin = fals
 const homeWelcome = (feed) => {
   const members = format(feed.communityMembersCount ?? 0);
   const todayActive = format(feed.todayActiveMembersCount ?? 0);
-  return `<section class="home-bar"><h1>${HOME_WELCOME_TITLE} <span>«${HOME_FORUM_NAME}»</span></h1><p class="home-bar__text">${HOME_WELCOME_TEXT}</p><p class="home-bar__stats"><b>${members}</b> участников · <b>${todayActive}</b> сегодня</p></section>`;
+  return `<section class="home-bar"><h1><span class="home-bar__hello">${HOME_WELCOME_TITLE}</span> <span class="home-bar__name">${HOME_FORUM_NAME}<span class="sr-only">.</span></span> <span class="home-bar__sub">${HOME_FORUM_SUBTITLE}</span></h1><p class="home-bar__text">${HOME_WELCOME_TEXT}</p><p class="home-bar__stats"><b>${members}</b> участников · <b>${todayActive}</b> сегодня</p></section>`;
 };
 
-// Главная: спец. категории (без подписи), затем популярные темы обычных категорий.
+// Главная: спец. категории (без подписи), спец. темы, затем популярные темы обычных категорий.
 export const homeTemplate = (
   feed,
   { isAuthenticated = false, isAdmin = false } = {},
@@ -501,11 +512,10 @@ export const homeTemplate = (
   const special = (feed.specialCategories || [])
     .map((category) => categoryTopicsBlock(category, { isAuthenticated, isAdmin }))
     .join('');
-  const popular = feed.popularTopics || [];
-  const popularBlock = popular.length
-    ? `<section class="topic-section"><div class="topic-section__head"><h2>${HOME_POPULAR_TITLE}</h2></div>${topicCards(popular, '')}</section>`
-    : '';
-  return `${homeWelcome(feed)}${special}${popularBlock}`;
+  const topicsBlock = (title, topics = []) => (topics.length
+    ? `<section class="topic-section"><div class="topic-section__head"><h2>${title}</h2></div>${topicCards(topics, '')}</section>`
+    : '');
+  return `${homeWelcome(feed)}${special}${topicsBlock(HOME_SPECIAL_TITLE, feed.specialTopics)}${topicsBlock(HOME_POPULAR_TITLE, feed.popularTopics)}`;
 };
 
 // Стрелка меняет категорию местами с соседом; у края списка соседа нет.
@@ -533,6 +543,7 @@ const CATEGORY_COLORS = ['#d6604d', '#246451', '#e0a030', '#c76b98', '#4f9d69', 
 const categoryMark = (id) =>
   `<i style="background:${CATEGORY_COLORS[id % CATEGORY_COLORS.length]}"></i>`;
 
+// «Все категории» есть всегда: оттуда админ меняет их порядок.
 const SIDE_CATEGORIES_LIMIT = 9;
 
 export const sideCategoriesTemplate = (categories) =>
@@ -543,9 +554,7 @@ export const sideCategoriesTemplate = (categories) =>
         `<a href="/category/${id}">${categoryMark(id)}<span>${escapeHtml(title)}</span></a>`,
     )
     .join('')
-  + (categories.length > SIDE_CATEGORIES_LIMIT
-    ? `<a href="/categories">${svgIcon('<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>')}<span>Все категории</span></a>`
-    : '');
+  + `<a href="/categories">${svgIcon('<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>')}<span>Все категории</span></a>`;
 
 export const categoryTemplate = (category, options = {}) =>
   `<div class="breadcrumbs"><a href="/">Форум</a><span>›</span><a href="/categories">Категории</a><span>›</span><b>${escapeHtml(category.title)}</b></div>${categoryTopicsBlock(category, { ...options, heading: 'h1' })}`;
@@ -684,6 +693,14 @@ export const topicTemplate = (
         data-closed="${topic.isClosed ? '1' : '0'}"
       >${topic.isClosed ? 'Разрешить ответы' : 'Закрыть ответы'}</button>`
     : '';
+  const specialBtn = topic.canManage
+    ? `<button
+        class="button button--soft"
+        type="button"
+        data-action="toggle-topic-special"
+        title="Специальные темы стоят на главной над популярными"
+      >${topic.isSpecial ? 'Убрать из специальных' : 'Сделать специальной'}</button>`
+    : '';
   const deleteBtn = topic.canManage
     ? `<button
         class="button button--soft topic-menu__danger"
@@ -779,6 +796,7 @@ export const topicTemplate = (
           <div class="topic-menu__list">
             ${visibilityBtn}
             ${closedBtn}
+            ${specialBtn}
             ${editTitleBtn}
             ${deleteBtn}
           </div>

@@ -582,6 +582,7 @@ async function loadTopicPage(topicId, page = 1) {
     id: topic.id,
     title: topic.title,
     isClosed: topic.isClosed,
+    isSpecial: topic.isSpecial,
     canManage: Boolean(topic.canManage),
     canEditTitle: Boolean(topic.canEditTitle),
     authorUid: topic.authorUid,
@@ -917,6 +918,18 @@ async function handleTopicClick(event) {
     } catch (error) {
       window.alert(error.message);
     } finally {
+      actionBtn.disabled = false;
+    }
+    return;
+  }
+
+  if (actionBtn?.dataset.action === 'toggle-topic-special') {
+    actionBtn.disabled = true;
+    try {
+      await forumApi.setTopicSpecial(topicState.id, !topicState.isSpecial);
+      await render();
+    } catch (error) {
+      window.alert(error.message);
       actionBtn.disabled = false;
     }
     return;
@@ -1672,6 +1685,22 @@ async function handleForumClick(event) {
     } catch (error) {
       window.alert(error.message);
       buttons.forEach((button) => { button.disabled = disabled.includes(button); });
+    }
+    return;
+  }
+  if (action === 'toggle-category-special') {
+    const { categoryId } = actionBtn.closest('[data-category-block]').dataset;
+    actionBtn.disabled = true;
+    try {
+      await forumApi.setCategorySpecial(
+        categoryId,
+        actionBtn.getAttribute('aria-pressed') !== 'true',
+      );
+      void refreshSideCategories();
+      await render();
+    } catch (error) {
+      window.alert(error.message);
+      actionBtn.disabled = false;
     }
     return;
   }
@@ -2519,10 +2548,8 @@ async function render() {
   }
   firstRender = false;
   app.classList.add('is-loading');
-  if (!app.querySelector('[data-prerendered]')) {
-    app.innerHTML =
-      '<div class="page-loader"><i></i><span>Загружаем…</span></div>';
-  }
+  app.innerHTML =
+    '<div class="page-loader"><i></i><span>Загружаем…</span></div>';
   try {
     const topicMatch = path.match(/^\/topic\/(\d+)$/);
     const categoryMatch = path.match(/^\/category\/(\d+)$/);

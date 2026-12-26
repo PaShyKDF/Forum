@@ -130,6 +130,10 @@ class HomeFeedResponse(BaseSchema):
         default_factory=list,
         description='Обычные категории',
     )
+    special_topics: list[TopicSummaryResponse] = Field(
+        default_factory=list,
+        description='Специальные темы: на главной над популярными',
+    )
     popular_topics: list[TopicSummaryResponse] = Field(
         default_factory=list,
         description='Темы обычных категорий по просмотрам',

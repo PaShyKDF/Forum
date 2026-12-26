@@ -78,6 +78,7 @@ const mapCategory = (category) => ({
   id: category.id,
   title: category.title,
   position: category.position,
+  isSpecial: Boolean(category.is_topic),
   topics: (category.topics || []).map(mapTopicRow),
 });
 
@@ -189,6 +190,10 @@ export const forumApi = {
     return {
       specialCategories: (feed.special_categories || []).map(mapCategory),
       categories: (feed.categories || []).map(mapCategory),
+      specialTopics: mapTopicRowsWithCategory(
+        feed.special_topics || [],
+        [...(feed.special_categories || []), ...(feed.categories || [])],
+      ),
       popularTopics: mapTopicRowsWithCategory(
         feed.popular_topics || [],
         feed.categories || [],
@@ -217,6 +222,7 @@ export const forumApi = {
       description: topic.description || '',
       category: topic.category?.title || '',
       categoryId: topic.category?.id,
+      isSpecial: Boolean(topic.is_topic),
       isClosed: Boolean(topic.is_closed),
       isRestricted: Boolean(topic.is_restricted),
       authorUid: topic.author_uid || null,
@@ -421,6 +427,13 @@ export const forumApi = {
     });
   },
 
+  async setCategorySpecial(categoryId, isSpecial) {
+    return request(`/api/categories/${categoryId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ is_topic: isSpecial }),
+    });
+  },
+
   async deleteCategory(categoryId) {
     return request(`/api/categories/${categoryId}`, { method: 'DELETE' });
   },
@@ -478,6 +491,13 @@ export const forumApi = {
       body: JSON.stringify({
         is_closed: Boolean(isClosed),
       }),
+    });
+  },
+
+  async setTopicSpecial(topicId, isSpecial) {
+    return request(`/api/topics/${topicId}/special`, {
+      method: 'PATCH',
+      body: JSON.stringify({ is_topic: isSpecial }),
     });
   },
 

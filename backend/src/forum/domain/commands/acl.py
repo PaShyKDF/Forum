@@ -45,6 +45,15 @@ class SetTopicClosedCommand(Command):
 
 
 @dataclass
+class SetTopicSpecialCommand(Command):
+    """Показать тему на главной над популярными (is_topic)."""
+
+    topic_id: int
+    is_topic: bool
+    is_admin: bool = False
+
+
+@dataclass
 class DeleteTopicCommand(Command):
     """Удалить тему с сообщениями (админ)."""
 
