@@ -243,7 +243,7 @@ class DiscussionsConfig:
 
     post_edit_window_hours: int = env.int(
         'FORUM_POST_EDIT_WINDOW_HOURS',
-        24,
+        168,
     )
     topic_edit_window_hours: int = env.int(
         'FORUM_TOPIC_EDIT_WINDOW_HOURS',

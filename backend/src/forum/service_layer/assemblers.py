@@ -325,19 +325,23 @@ def can_edit_post(
     post: Post,
     current_user_uid: uuid.UUID | None,
     *,
+    is_admin: bool = False,
     now: datetime | None = None,
 ) -> bool:
     """
-    Может ли пользователь редактировать пост сейчас.
+    Может ли пользователь изменить или удалить пост сейчас.
 
     Args:
         post: ORM Post (нужны author_id, created_at).
         current_user_uid: uid текущего пользователя или None.
+        is_admin: админу можно всегда и с любым постом.
         now: момент проверки; по умолчанию datetime.now().
 
     Returns:
-        True, если автор и окно редактирования не истекло.
+        True, если админ либо автор в пределах окна.
     """
+    if is_admin:
+        return True
     if current_user_uid is None:
         return False
     if post.author_id != current_user_uid:
@@ -415,6 +419,7 @@ def build_post_item(
     replies_count: int = 0,
     reply_authors: list[User] | None = None,
     current_user_uid: uuid.UUID | None = None,
+    is_admin: bool = False,
 ) -> PostItemResponse:
     """
     Одно сообщение для списков корней/ответов.
@@ -424,6 +429,7 @@ def build_post_item(
         replies_count: число прямых ответов.
         reply_authors: авторы ответов для стопки аватаров.
         current_user_uid: uid текущего пользователя.
+        is_admin: админ может изменить любое сообщение.
 
     Returns:
         PostItemResponse.
@@ -439,7 +445,11 @@ def build_post_item(
             getattr(post, 'quoted_post', None),
         ),
         replies_count=replies_count,
-        can_edit=can_edit_post(post, current_user_uid),
+        can_edit=can_edit_post(
+            post,
+            current_user_uid,
+            is_admin=is_admin,
+        ),
         author=build_author(post.author),
         reply_authors=[build_author(u) for u in reply_authors or []],
     )
@@ -454,6 +464,7 @@ def build_paginated_posts(
     page_size: int,
     total: int,
     current_user_uid: uuid.UUID | None = None,
+    is_admin: bool = False,
 ) -> PaginatedPostsResponse:
     """
     Страница сообщений с метаданными пагинации.
@@ -466,6 +477,7 @@ def build_paginated_posts(
         page_size: размер страницы.
         total: всего сообщений без пагинации.
         current_user_uid: uid текущего пользователя.
+        is_admin: админ может изменить любое сообщение.
 
     Returns:
         PaginatedPostsResponse.
@@ -480,6 +492,7 @@ def build_paginated_posts(
                 replies_count=replies_counts.get(post.id, 0),
                 reply_authors=(reply_authors or {}).get(post.id),
                 current_user_uid=current_user_uid,
+                is_admin=is_admin,
             )
             for post in posts
         ],

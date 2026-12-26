@@ -1,7 +1,5 @@
 """Handlers сообщений обсуждений."""
 
-from datetime import datetime, timedelta
-
 from general.logger import log, logger
 
 from forum.config import configuration
@@ -14,6 +12,7 @@ from forum.domain.exceptions import (
     PermissionDeniedError,
 )
 from forum.domain.models import Post
+from forum.domain.schemas import SuccessResponse
 from forum.domain.schemas.posts import (
     PaginatedPostsResponse,
     PostItemResponse,
@@ -27,6 +26,7 @@ from forum.service_layer.access_control import (
 from forum.service_layer.assemblers import (
     build_paginated_posts,
     build_post_item,
+    can_edit_post,
 )
 from forum.service_layer.handlers.notifications import locate_post
 from forum.service_layer.handlers.spam_guard import (
@@ -35,6 +35,9 @@ from forum.service_layer.handlers.spam_guard import (
 from forum.service_layer.message_body import (
     prepare_message_body,
 )
+
+
+DELETED_POST_BODY = 'Сообщение удалено'
 
 
 async def _notify_if_needed(
@@ -260,6 +263,7 @@ async def _paginated_posts(
     page_size: int,
     total: int,
     current_user_uid,
+    is_admin: bool,
 ) -> PaginatedPostsResponse:
     """
     Собирает страницу постов со счётчиками ответов.
@@ -271,6 +275,7 @@ async def _paginated_posts(
         page_size: Размер страницы.
         total: Общее число элементов.
         current_user_uid: uid зрителя или None.
+        is_admin: Флаг администратора форума.
 
     Returns:
         PaginatedPostsResponse.
@@ -290,6 +295,7 @@ async def _paginated_posts(
         page_size=page_size,
         total=total,
         current_user_uid=current_user_uid,
+        is_admin=is_admin,
     )
 
 
@@ -342,6 +348,7 @@ async def handle_get_topic_posts_command(
         page_size=page_size,
         total=total,
         current_user_uid=command.current_user_uid,
+        is_admin=command.is_admin,
     )
 
 
@@ -440,6 +447,7 @@ async def handle_get_post_replies_command(
         page_size=page_size,
         total=total,
         current_user_uid=command.current_user_uid,
+        is_admin=command.is_admin,
     )
 
 
@@ -512,6 +520,7 @@ async def handle_create_topic_post_command(
         post,
         replies_count=0,
         current_user_uid=command.author_id,
+        is_admin=command.is_admin,
     )
 
 
@@ -597,7 +606,88 @@ async def handle_create_reply_command(
         post,
         replies_count=0,
         current_user_uid=command.author_id,
+        is_admin=command.is_admin,
     )
+
+
+def _require_post_change(
+    post: Post,
+    command: commands.UpdatePostCommand | commands.DeletePostCommand,
+) -> None:
+    """
+    Проверяет право изменить или удалить сообщение.
+
+    Args:
+        post: Сообщение.
+        command: author_id вызывающего и is_admin.
+
+    Raises:
+        PermissionDeniedError: Если сообщение чужое.
+        EditWindowExpiredError: Если окно правки истекло.
+    """
+    if can_edit_post(
+        post,
+        command.author_id,
+        is_admin=command.is_admin,
+    ):
+        return
+    if post.author_id != command.author_id:
+        raise PermissionDeniedError(
+            'Можно изменять и удалять только свои сообщения',
+        )
+    raise EditWindowExpiredError(
+        configuration.discussions.post_edit_window_hours,
+    )
+
+
+@log
+async def handle_delete_post_command(
+    command: commands.DeletePostCommand,
+    uow: unit_of_work.AbstractUnitOfWork,
+) -> SuccessResponse:
+    """
+    Удаляет сообщение: автор — в окне правки, админ — любое.
+
+    Стартовое сообщение и сообщение с ответами заменяются
+    заглушкой, чтобы не пропали тема и чужие ответы.
+
+    Args:
+        command: post_id, author_id и is_admin.
+        uow: Unit of Work текущего запроса.
+
+    Returns:
+        SuccessResponse.
+
+    Raises:
+        EntityNotFoundError: Если сообщение не найдено.
+        PermissionDeniedError: Если вызывающий не автор
+            и не админ.
+        EditWindowExpiredError: Если окно правки истекло.
+    """
+    post = await uow.post_repository.get_active_by_id(
+        command.post_id,
+    )
+    if post is None:
+        raise EntityNotFoundError('Post', command.post_id)
+    _require_post_change(post, command)
+
+    if (
+        post.is_topic_starter
+        or await uow.post_repository.count_replies(post.id)
+    ):
+        post.body = DELETED_POST_BODY
+        post.quoted_post_id = None
+    else:
+        post.is_active = False
+        await uow.notification_repository.hide_for_post(post.id)
+    await uow.post_repository.update(post)
+    await uow.commit()
+    logger.info(
+        'Сообщение %s удалено пользователем %s',
+        command.post_id,
+        command.author_id,
+    )
+    return SuccessResponse(message='Сообщение удалено')
 
 
 @log
@@ -606,7 +696,7 @@ async def handle_update_post_command(
     uow: unit_of_work.AbstractUnitOfWork,
 ) -> PostItemResponse:
     """
-    Редактирует своё сообщение в окне редактирования.
+    Редактирует сообщение: автор — в окне правки, админ — любое.
 
     Args:
         command: post_id, author_id, body,
@@ -618,7 +708,8 @@ async def handle_update_post_command(
 
     Raises:
         EntityNotFoundError: Если сообщение не найдено.
-        PermissionDeniedError: Если вызывающий не автор.
+        PermissionDeniedError: Если вызывающий не автор
+            и не админ.
         EditWindowExpiredError: Если окно редактирования
             истекло.
         InvalidQuoteError: Если цитата недопустима.
@@ -630,15 +721,7 @@ async def handle_update_post_command(
     if post is None:
         raise EntityNotFoundError('Post', command.post_id)
 
-    if post.author_id != command.author_id:
-        raise PermissionDeniedError(
-            'Можно редактировать только свои сообщения',
-        )
-
-    hours = configuration.discussions.post_edit_window_hours
-    deadline = post.created_at + timedelta(hours=hours)
-    if datetime.now() > deadline:
-        raise EditWindowExpiredError(hours)
+    _require_post_change(post, command)
 
     body = _require_body(command.body)
     quoted_id = await _validate_quote(
@@ -662,4 +745,5 @@ async def handle_update_post_command(
         post,
         replies_count=replies_count,
         current_user_uid=command.author_id,
+        is_admin=command.is_admin,
     )

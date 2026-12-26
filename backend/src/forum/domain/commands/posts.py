@@ -60,8 +60,17 @@ class CreateReplyCommand(Command):
 
 
 @dataclass
+class DeletePostCommand(Command):
+    """Удалить сообщение: своё или, для админа, любое."""
+
+    post_id: int
+    author_id: uuid.UUID
+    is_admin: bool = False
+
+
+@dataclass
 class UpdatePostCommand(Command):
-    """Отредактировать своё сообщение."""
+    """Отредактировать сообщение: своё или, для админа, любое."""
 
     post_id: int
     author_id: uuid.UUID
