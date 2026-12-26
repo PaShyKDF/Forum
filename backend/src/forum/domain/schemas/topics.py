@@ -59,6 +59,7 @@ class TopicDetailResponse(BaseSchema):
         None,
         description='Описание темы',
     )
+    is_topic: bool = Field(..., description='Специальная тема')
     is_pinned: bool = Field(..., description='Закреплена')
     is_closed: bool = Field(..., description='Закрыта')
     is_restricted: bool = Field(
@@ -173,6 +174,15 @@ class ClosedUpdateRequest(BaseSchema):
     )
 
 
+class SpecialUpdateRequest(BaseSchema):
+    """Сделать тему специальной или обычной."""
+
+    is_topic: bool = Field(
+        ...,
+        description='True — на главной над популярными темами',
+    )
+
+
 class MembersUpdateRequest(BaseSchema):
     """Замена списка допущенных пользователей."""
 
@@ -226,6 +236,7 @@ __all__ = [
     'AccessMemberResponse',
     'CategoryBriefResponse',
     'ClosedUpdateRequest',
+    'SpecialUpdateRequest',
     'CreateTopicRequest',
     'CreateTopicResponse',
     'MembersUpdateRequest',

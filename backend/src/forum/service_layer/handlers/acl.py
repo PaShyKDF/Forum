@@ -184,6 +184,44 @@ async def handle_set_topic_closed_command(
 
 
 @log
+async def handle_set_topic_special_command(
+    command: commands.SetTopicSpecialCommand,
+    uow: unit_of_work.AbstractUnitOfWork,
+) -> dict:
+    """
+    Делает тему специальной (на главной над популярными) или обычной.
+
+    Args:
+        command: ID темы, is_topic, is_admin.
+        uow: Unit of Work текущего запроса.
+
+    Returns:
+        Словарь с id и is_topic темы.
+
+    Raises:
+        PermissionDeniedError: Если вызывающий не админ.
+        EntityNotFoundError: Если тема не найдена.
+    """
+    require_admin(command.is_admin)
+    topic = await uow.topic_repository.get_by_id(
+        command.topic_id,
+    )
+    if topic is None:
+        raise EntityNotFoundError('Topic', command.topic_id)
+    topic.is_topic = command.is_topic
+    await uow.commit()
+    logger.info(
+        'Тема %s is_topic=%s',
+        command.topic_id,
+        command.is_topic,
+    )
+    return {
+        'id': topic.id,
+        'is_topic': topic.is_topic,
+    }
+
+
+@log
 async def handle_delete_topic_command(
     command: commands.DeleteTopicCommand,
     uow: unit_of_work.AbstractUnitOfWork,

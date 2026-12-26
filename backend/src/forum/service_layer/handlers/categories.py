@@ -141,12 +141,13 @@ async def handle_get_home_feed_command(
     uow: unit_of_work.AbstractUnitOfWork,
 ) -> HomeFeedResponse:
     """
-    Главная: категории с темами и популярные темы.
+    Главная: категории с темами, специальные и популярные темы.
 
     Популярные — темы обычных категорий: сначала где за 30 дней
     писало больше разных людей, затем больше сообщений, затем
-    просмотров. Темы специальных категорий и темы с is_topic=True
-    туда не попадают.
+    просмотров. Темы специальных категорий туда не попадают,
+    а темы с is_topic=True из любых категорий идут отдельно,
+    в special_topics.
 
     Args:
         command: uid зрителя и флаг is_admin.
@@ -185,10 +186,20 @@ async def handle_get_home_feed_command(
         authors, posts = engagement.get(topic.id, (0, 0))
         return (-authors, -posts, *_by_interest(topic))
 
+    special_topics = sorted(
+        (
+            topic
+            for category in special + regular
+            for topic in category.topics
+            if topic.is_topic
+        ),
+        key=_by_interest,
+    )
     popular = sorted(candidates, key=by_popularity)[:POPULAR_TOPICS_LIMIT]
     return HomeFeedResponse(
         special_categories=special,
         categories=regular,
+        special_topics=special_topics,
         popular_topics=popular,
         community_members_count=(
             await uow.user_repository.count_active_users()

@@ -558,6 +558,7 @@ def build_topic_detail(
         id=topic.id,
         title=topic.title,
         description=topic.description,
+        is_topic=topic.is_topic,
         is_pinned=topic.is_pinned,
         is_closed=topic.is_closed,
         is_restricted=bool(

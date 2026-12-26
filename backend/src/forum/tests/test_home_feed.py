@@ -118,6 +118,7 @@ async def test_popular_excludes_special_categories_and_is_topic(run_feed):
     assert [c.id for c in feed.special_categories] == [1]
     assert [t.id for t in feed.special_categories[0].topics] == [1]
     assert [t.id for t in feed.popular_topics] == [3, 5, 2]
+    assert [t.id for t in feed.special_topics] == [4]
 
 
 @pytest.mark.asyncio

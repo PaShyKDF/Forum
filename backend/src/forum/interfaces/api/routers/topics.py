@@ -22,6 +22,7 @@ from forum.domain.schemas.topics import (
     AccessMemberResponse,
     ClosedUpdateRequest,
     MembersUpdateRequest,
+    SpecialUpdateRequest,
     UpdateTopicTitleRequest,
     UpdateTopicTitleResponse,
     VisibilityUpdateRequest,
@@ -524,6 +525,43 @@ async def set_topic_closed(
                 topic_id=topic_id,
                 is_closed=payload.is_closed,
                 actor_uid=current_user.uid,
+                is_admin=True,
+            ),
+        )
+    except DomainError as error:
+        raise_http_from_domain(error)
+
+
+@router.patch(
+    '/{topic_id}/special',
+    summary='Сделать тему специальной или обычной',
+)
+async def set_topic_special(
+    topic_id: int,
+    payload: SpecialUpdateRequest,
+    current_user: UserResponse = Depends(get_forum_admin),
+    message_bus: MessageBus = Depends(get_message_bus),
+) -> dict:
+    """
+    Показывает тему на главной над популярными или убирает её.
+
+    Args:
+        topic_id: ID темы.
+        payload: флаг is_topic.
+        current_user: администратор форума.
+        message_bus: Depends MessageBus.
+
+    Returns:
+        Словарь с id и is_topic.
+
+    Raises:
+        HTTPException: при доменной ошибке доступа/наличия.
+    """
+    try:
+        return await message_bus.handle(
+            commands.SetTopicSpecialCommand(
+                topic_id=topic_id,
+                is_topic=payload.is_topic,
                 is_admin=True,
             ),
         )

@@ -7,6 +7,7 @@ from forum.service_layer.handlers.acl import (
     handle_search_users_command,
     handle_set_topic_closed_command,
     handle_set_topic_members_command,
+    handle_set_topic_special_command,
     handle_set_topic_visibility_command,
 )
 from forum.service_layer.handlers.auth import (
@@ -216,6 +217,9 @@ def get_command_handlers() -> dict[
         ),
         commands.SetTopicClosedCommand: (
             handle_set_topic_closed_command
+        ),
+        commands.SetTopicSpecialCommand: (
+            handle_set_topic_special_command
         ),
         commands.DeleteTopicCommand: (
             handle_delete_topic_command

@@ -37,6 +37,7 @@ def test_page_has_title_description_text_and_links():
     assert f'<title>Тема — страница 2 — {pages.SITE_TITLE}</title>' in page
     assert 'content="Раз два &amp; три"' in page
     assert 'Раз<br>два &amp; три' in page
+    assert 'aria-live="polite"><div data-prerendered>' in page
     assert '/topic/7?page=2" />' in page
     assert 'href="/topic/7"' in page
     assert 'href="/topic/7?page=3"' in page

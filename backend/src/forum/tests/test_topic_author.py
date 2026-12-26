@@ -11,7 +11,7 @@ def test_topic_detail_exposes_author_uid():
     author = uuid.uuid4()
     category = SimpleNamespace(id=3, title='К')
     topic = SimpleNamespace(
-        id=1, title='Т', description=None, is_pinned=False,
+        id=1, title='Т', description=None, is_topic=False, is_pinned=False,
         is_closed=False, is_restricted=False, views_count=0,
         author_id=author, category=category, created_at=None,
     )
@@ -34,7 +34,7 @@ def test_topic_detail_exposes_head_meta():
         is_deleted=False, deleted_at=None, is_active=True,
     )
     topic = SimpleNamespace(
-        id=1, title='Т', description=None, is_pinned=False,
+        id=1, title='Т', description=None, is_topic=False, is_pinned=False,
         is_closed=False, is_restricted=False, views_count=57,
         author_id=author.uid, author=author, created_at=created,
         category=SimpleNamespace(id=3, title='К'),
