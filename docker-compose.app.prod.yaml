@@ -98,6 +98,11 @@ services:
       - type: bind
         source: ./backend/src/general
         target: /src/general
+      # index.html для готовых страниц тем (routers/pages.py)
+      - type: bind
+        source: ./frontend
+        target: /src/frontend
+        read_only: true
       - alembic_versions:/src/forum/infrastructure/database/migrations/versions
     networks:
       - forum_public_net

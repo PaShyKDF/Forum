@@ -74,6 +74,9 @@ let notificationsState = {
   chatUnreadCount: 0,
 };
 let pendingPostJump = null;
+let firstRender = true;
+
+const SITE_TITLE = 'Диагностика кармы. Взгляд изнутри';
 let chatReadObserver = null;
 let chatReadPending = new Set();
 let chatReadFlushTimer = null;
@@ -546,6 +549,7 @@ function renderRoots(pageData) {
     return;
   }
   topicState.posts = pageData;
+  setTopicTitle();
   roots.innerHTML =
     pageData.items
       .map((post) => postCardTemplate(post, {
@@ -565,6 +569,12 @@ function renderRoots(pageData) {
   }
 }
 
+function setTopicTitle() {
+  const page = topicState.posts?.page || 1;
+  const note = page > 1 ? ` — страница ${page}` : '';
+  document.title = `${topicState.title}${note} — ${SITE_TITLE}`;
+}
+
 async function loadTopicPage(topicId, page = 1) {
   const topic = await forumApi.getTopic(topicId, { page });
   topicState = {
@@ -577,6 +587,7 @@ async function loadTopicPage(topicId, page = 1) {
     posts: topic.posts,
     repliesCache: new Map(),
   };
+  setTopicTitle();
   return topicTemplate(topic, {
     isAuthenticated: Boolean(currentUser),
     viewer: currentUser
@@ -1024,6 +1035,7 @@ async function handleTopicClick(event) {
         title,
       );
       topicState.title = updated.title;
+      setTopicTitle();
       topicState.canEditTitle = Boolean(
         updated.can_edit_title,
       );
@@ -2460,9 +2472,18 @@ async function render() {
     return;
   }
 
+  // Заголовок и canonical из готовой страницы темы (routers/pages.py)
+  // верны только до первого перехода.
+  if (!firstRender) {
+    document.title = SITE_TITLE;
+    document.querySelector('link[rel="canonical"]')?.remove();
+  }
+  firstRender = false;
   app.classList.add('is-loading');
-  app.innerHTML =
-    '<div class="page-loader"><i></i><span>Загружаем…</span></div>';
+  if (!app.querySelector('[data-prerendered]')) {
+    app.innerHTML =
+      '<div class="page-loader"><i></i><span>Загружаем…</span></div>';
+  }
   try {
     const topicMatch = path.match(/^\/topic\/(\d+)$/);
     const categoryMatch = path.match(/^\/category\/(\d+)$/);

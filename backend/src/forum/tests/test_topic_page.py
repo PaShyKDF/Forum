@@ -1,0 +1,73 @@
+"""HTML темы для поисковиков: заголовок, текст, экранирование, 404."""
+
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+
+from forum.domain.exceptions import EntityNotFoundError
+from forum.interfaces.api.routers import pages
+
+
+SHELL = (
+    '<title>Сайт</title><meta name="description" content="Общее" />'
+    '<main id="app" aria-live="polite"></main>'
+)
+
+
+def _topic(*, body='Привет', title='Тема', description=None, page=1):
+    return SimpleNamespace(
+        id=7, title=title, description=description,
+        category=SimpleNamespace(id=3, title='К'),
+        posts=SimpleNamespace(
+            page=page, total_pages=3,
+            items=[SimpleNamespace(
+                body=body, author=SimpleNamespace(display_name='Анна'),
+            )],
+        ),
+    )
+
+
+def test_page_has_title_description_text_and_links():
+    page = pages.render_topic_page(
+        SHELL, _topic(body='Раз<br>два &amp; <b>три</b>', page=2),
+    )
+    assert '<title>Тема — страница 2 — Сайт</title>' in page
+    assert 'content="Раз два &amp; три"' in page
+    assert 'Раз<br>два &amp; три' in page
+    assert '/topic/7?page=2" />' in page
+    assert 'href="/topic/7"' in page
+    assert 'href="/topic/7?page=3"' in page
+
+
+def test_page_escapes_html_and_hides_spoilers():
+    page = pages.render_topic_page(
+        SHELL,
+        _topic(
+            title=r'</title><script>x</script> \1',
+            description='"><script>y</script>',
+            body='&lt;script&gt;z <span class="spoiler">убийца<br>он</span>',
+        ),
+    )
+    assert '<script>' not in page
+    assert r'\1' in page
+    assert 'убийца' not in page
+    assert '[спойлер]' in page
+
+
+@pytest.mark.asyncio
+async def test_unavailable_topic_is_404_with_plain_shell(
+    tmp_path, monkeypatch,
+):
+    index = tmp_path / 'index.html'
+    index.write_text(SHELL, encoding='utf-8')
+    monkeypatch.setattr(pages, 'INDEX_HTML', index)
+    bus = AsyncMock()
+    bus.handle.side_effect = EntityNotFoundError('Topic', 7)
+    response = await pages.get_topic_page(7, '1', bus)
+    assert response.status_code == 404
+    assert response.body.decode() == SHELL
+    # тема всегда запрашивается от имени гостя
+    command = bus.handle.await_args.args[0]
+    assert command.current_user_uid is None
+    assert command.is_admin is False
