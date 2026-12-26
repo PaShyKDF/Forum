@@ -305,6 +305,7 @@ async def test_merge_promotes_guest_on_first_login():
     )
     uow = _make_uow()
     uow.user_repository.get_by_id.return_value = None
+    uow.user_repository.get_deleted_by_email.return_value = None
     guest = SimpleNamespace(
         uid=guest_uid,
         is_guest=True,
