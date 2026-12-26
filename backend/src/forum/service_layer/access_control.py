@@ -2,6 +2,7 @@
 
 import uuid
 
+from forum.domain.access import topic_is_readable
 from forum.domain.exceptions import (
     EntityNotFoundError,
     PermissionDeniedError,
@@ -35,27 +36,27 @@ async def can_read_topic(
     Returns:
         True, если тему можно показать.
     """
-    if not topic.is_active:
-        return False
     if is_admin:
-        return True
+        return topic_is_readable(topic, category, False, is_admin)
 
     parent = category
     if parent is None:
         parent = await uow.category_repository.get_active_by_id(
             topic.category_id,
         )
-    if parent is None or not parent.is_active:
+    if parent is None:
         return False
 
-    if not topic.is_restricted:
-        return True
-    if user_uid is None:
-        return False
-    return await uow.content_acl_repository.user_has_topic_access(
-        topic.id,
-        user_uid,
+    # Открытой теме whitelist не нужен: не тратим запрос
+    in_whitelist = (
+        topic.is_restricted
+        and user_uid is not None
+        and await uow.content_acl_repository.user_has_topic_access(
+            topic.id,
+            user_uid,
+        )
     )
+    return topic_is_readable(topic, parent, in_whitelist, is_admin)
 
 
 async def require_category(

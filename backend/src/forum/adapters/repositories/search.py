@@ -7,6 +7,7 @@ from sqlalchemy import (
     ColumnElement,
     Text,
     bindparam,
+    false,
     func,
     literal_column,
     or_,
@@ -16,6 +17,7 @@ from sqlalchemy.dialects.postgresql import array
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import contains_eager, selectinload
 
+from forum.domain.access import topic_is_readable
 from forum.domain.models import Category, Post, Topic
 from forum.domain.models.content_acl import TopicUserAccess
 
@@ -45,22 +47,16 @@ def _like_pattern(query: str) -> str:
 def _readable_topic(
     user_uid: uuid.UUID | None,
     is_admin: bool,
-) -> list[ColumnElement[bool]]:
-    """SQL-версия can_read_topic: правила должны совпадать."""
-    conditions = [Topic.is_active.is_(True)]
-    if is_admin:
-        return conditions
-    allowed = Topic.is_restricted.is_(False)
+) -> ColumnElement[bool]:
+    """Условие WHERE: темы, видимые пользователю."""
+    in_whitelist = false()
     if user_uid is not None:
-        allowed = or_(
-            allowed,
-            Topic.id.in_(
-                select(TopicUserAccess.topic_id).where(
-                    TopicUserAccess.user_uid == user_uid,
-                ),
+        in_whitelist = Topic.id.in_(
+            select(TopicUserAccess.topic_id).where(
+                TopicUserAccess.user_uid == user_uid,
             ),
         )
-    return [*conditions, Category.is_active.is_(True), allowed]
+    return topic_is_readable(Topic, Category, in_whitelist, is_admin)
 
 
 class SearchRepository:
@@ -109,7 +105,7 @@ class SearchRepository:
         stmt = (
             select(Topic)
             .join(Topic.category)
-            .where(*_readable_topic(user_uid, is_admin))
+            .where(_readable_topic(user_uid, is_admin))
             .order_by(
                 Topic.title.ilike(pattern).desc(),
                 func.ts_rank(vector, tsquery).desc(),
@@ -161,7 +157,7 @@ class SearchRepository:
             .join(Topic.category)
             .where(
                 Post.is_active.is_(True),
-                *_readable_topic(user_uid, is_admin),
+                _readable_topic(user_uid, is_admin),
                 vector.op('@@')(tsquery),
             )
             .options(
