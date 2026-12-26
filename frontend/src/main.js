@@ -25,6 +25,7 @@ import {
   repliesToggleInner,
   repliesToggleLabel,
   rulesTemplate,
+  searchTemplate,
   supportTemplate,
   topicTemplate,
 } from './ui/templates.js';
@@ -113,7 +114,15 @@ const routes = {
       'С вашим участием',
       await forumApi.getTopics('participated'),
     ),
-  '/search': async () => listTemplate('Поиск по форуму', []),
+  '/search': async () => {
+    const q = (currentQuery().get('q') || '').trim();
+    const categoryId = currentQuery().get('category_id');
+    return searchTemplate(
+      q,
+      categoryId,
+      q.length < 2 ? null : await forumApi.search(q, categoryId),
+    );
+  },
   '/profile': async () =>
     profileTemplate(await authApi.getProfile()),
   '/rules': async () => rulesTemplate(rulesSections),
@@ -1319,7 +1328,7 @@ function setNewTopicFormVisible(
   }
 }
 
-// Поле поиска по категории: пока только показ/скрытие, без логики поиска.
+// Показ/скрытие поля поиска по категории.
 function setCategorySearchVisible(category, visible) {
   const box = category?.querySelector('.topic-section__search');
   if (!box) {
@@ -1330,7 +1339,7 @@ function setCategorySearchVisible(category, visible) {
     .querySelector('[data-action="toggle-category-search"]')
     ?.setAttribute('aria-expanded', String(visible));
   if (visible) {
-    box.querySelector('input')?.focus();
+    box.querySelector('[name="q"]')?.focus();
   }
 }
 
@@ -2548,6 +2557,17 @@ document
       document.querySelector('#search-input').focus();
     }
   });
+
+// Все формы поиска: шапка, категория и страница /search.
+document.addEventListener('submit', (event) => {
+  const form = event.target.closest('[data-search-form]');
+  if (!form) {
+    return;
+  }
+  event.preventDefault();
+  document.querySelector('.search-panel').hidden = true;
+  void navigate(`/search?${new URLSearchParams(new FormData(form))}`);
+});
 
 const notifyToggle = document.querySelector(
   '[data-notify-toggle]',

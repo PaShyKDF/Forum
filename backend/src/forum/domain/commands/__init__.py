@@ -39,6 +39,7 @@ from .posts import (
     GetTopicPostsCommand,
     UpdatePostCommand,
 )
+from .search import SearchForumCommand
 from .support import CreateSupportTicketCommand
 from .topics import (
     CreateTopicCommand,
@@ -91,6 +92,7 @@ __all__ = [
     'GetUserAvatarCommand',
     'MarkChatMessagesVisibleCommand',
     'MarkNotificationReadCommand',
+    'SearchForumCommand',
     'SearchUsersCommand',
     'SendDirectMessageCommand',
     'SetTopicClosedCommand',

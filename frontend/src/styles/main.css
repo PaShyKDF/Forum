@@ -2061,3 +2061,10 @@ body::before{content:'';position:fixed;top:0;left:0;right:0;height:100vh;height:
 .topic-card__category:focus-visible{outline:2px solid var(--green);outline-offset:2px}
 .topic-card__category i{flex:none;width:9px;height:9px;border-radius:3px}
 .topic-card__category span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.search-results__title{margin:28px 0 14px;font:700 20px/1.3 var(--font-ui);color:var(--green)}
+.search-post{display:block;margin-bottom:12px;padding:16px 20px;background:#fff;border:1px solid var(--line);border-radius:14px;color:var(--ink);text-decoration:none;overflow-wrap:anywhere}
+.search-post:hover{border-color:#9fc2ad}
+.search-post b,.search-post small{display:block}
+.search-post small{margin-top:6px;color:var(--muted)}
+.topic-section mark{background:#fdeeb5;color:inherit}

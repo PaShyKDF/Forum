@@ -3,9 +3,11 @@ from typing import TYPE_CHECKING
 from sqlalchemy import (
     Boolean,
     ForeignKey,
+    Index,
     Integer,
     UniqueConstraint,
     false,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -50,6 +52,28 @@ class Topic(
             'category_id',
             'title',
             name='uq_topic_category_id_title',
+        ),
+        Index(
+            'ix_topic_fts',
+            text(
+                # Скобки нужны: без них autogenerate видит
+                # «изменение» индекса при каждом запуске
+                "to_tsvector('russian', "
+                "(title || ' ') || coalesce(description, ''))",
+            ),
+            postgresql_using='gin',
+        ),
+        Index(
+            'ix_topic_title_trgm',
+            'title',
+            postgresql_using='gin',
+            postgresql_ops={'title': 'gin_trgm_ops'},
+        ),
+        Index(
+            'ix_topic_description_trgm',
+            'description',
+            postgresql_using='gin',
+            postgresql_ops={'description': 'gin_trgm_ops'},
         ),
     )
 

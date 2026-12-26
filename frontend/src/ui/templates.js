@@ -429,8 +429,8 @@ function topicCard(item) {
     : '';
   return `<article class="topic-card">
     ${category}
-    <h3 class="topic-card__title"><a href="${href}">${escapeHtml(item.title)}</a>${restrictedBadge(item.isRestricted)}</h3>
-    ${item.description ? `<p class="topic-card__description">${escapeHtml(item.description)}</p>` : ''}
+    <h3 class="topic-card__title"><a href="${href}">${highlight(item.title)}</a>${restrictedBadge(item.isRestricted)}</h3>
+    ${item.description ? `<p class="topic-card__description">${highlight(item.description)}</p>` : ''}
     ${authorHtml}
     ${item.firstPost ? `<p class="topic-card__excerpt">${escapeHtml(item.firstPost)}</p>` : ''}
     <div class="topic-card__meta">
@@ -477,9 +477,10 @@ function categoryTopicsBlock(category, { isAuthenticated = false, isAdmin = fals
       </span>
     </div>
     ${editForm}
-    <div class="topic-section__search" id="${searchId}" hidden>
-      <input type="search" placeholder="Поиск только по категории «${escapeHtml(category.title)}»" aria-label="Поиск по категории «${escapeHtml(category.title)}»">
-    </div>
+    <form class="topic-section__search" id="${searchId}" data-search-form hidden>
+      <input type="hidden" name="category_id" value="${category.id}">
+      <input type="search" name="q" required minlength="2" maxlength="100" placeholder="Поиск только по категории «${escapeHtml(category.title)}»" aria-label="Поиск по категории «${escapeHtml(category.title)}»">
+    </form>
     ${form}
     ${topicCards(category.topics || [], 'В этой категории пока нет тем')}
   </section>`;
@@ -808,6 +809,39 @@ export const topicTemplate = (
 
 export const listTemplate = (title, items) =>
   `<section class="topic-section"><div class="topic-section__head"><h1>${escapeHtml(title)}</h1></div>${topicCards(items, 'Тем пока нет')}</section>`;
+
+// \x02 и \x03 — метки найденного слова от API; <mark> ставим после экранирования.
+const highlight = (text) =>
+  escapeHtml(text).replaceAll('\x02', '<mark>').replaceAll('\x03', '</mark>');
+
+export const searchTemplate = (query, categoryId, found) => {
+  const { category, categories = [], topics = [], posts = [] } = found || {};
+  const block = (title, html) =>
+    html ? `<h2 class="search-results__title">${title}</h2>${html}` : '';
+  const categoryLinks = categories.length
+    ? `<ul class="category-list">${categories.map(({ id, title }) => `<li><a href="/category/${id}">${categoryMark(id)}<span class="category-list__title">${highlight(title)}</span></a></li>`).join('')}</ul>`
+    : '';
+  const postLinks = posts
+    .map((post) => `<a class="search-post" href="${escapeHtml(postLinkPath({ ...post, postId: post.id }))}">
+      <b>${escapeHtml(post.topicTitle)}</b>
+      <span>${highlight(post.snippet)}</span>
+      <small>${escapeHtml(post.author)} · ${escapeHtml(post.date)}</small>
+    </a>`)
+    .join('');
+  const results = block('Категории', categoryLinks)
+    + block('Темы', topics.length ? topicCards(topics, '') : '')
+    + block('Сообщения', postLinks);
+  const empty = found ? 'Ничего не найдено' : 'Введите от 2 символов';
+  const place = category ? `в категории «${escapeHtml(category.title)}»` : 'по форуму';
+  return `<section class="topic-section">
+    <div class="topic-section__head"><h1>Поиск ${place}</h1></div>
+    <form class="topic-section__search" data-search-form>
+      ${categoryId ? `<input type="hidden" name="category_id" value="${escapeHtml(categoryId)}">` : ''}
+      <input type="search" name="q" value="${escapeHtml(query)}" required minlength="2" maxlength="100" placeholder="Что найти?" aria-label="Что найти?">
+    </form>
+    ${results || `<p class="replies__empty topic-cards__empty">${empty}</p>`}
+  </section>`;
+};
 
 function newTopicFormMarkup(categoryId, { isAdmin = false, id = '' } = {}) {
   const adminTopicFields = isAdmin

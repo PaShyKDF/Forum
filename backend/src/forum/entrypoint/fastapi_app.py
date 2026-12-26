@@ -29,6 +29,7 @@ from forum.interfaces.api.routers import (
     home_router,
     notifications_router,
     posts_router,
+    search_router,
     support_router,
     test_router,
     topics_router,
@@ -73,6 +74,7 @@ app.include_router(health_router)
 app.include_router(auth_router, prefix='/api')
 app.include_router(home_router, prefix='/api')
 app.include_router(contact_router, prefix='/api')
+app.include_router(search_router, prefix='/api')
 app.include_router(support_router, prefix='/api')
 app.include_router(categories_router, prefix='/api')
 app.include_router(topics_router, prefix='/api')

@@ -19,6 +19,7 @@ from forum.adapters.repositories import (
     DirectChatRepository,
     DirectMessageRepository,
     PostRepository,
+    SearchRepository,
     SupportTicketRepository,
     TopicNotificationRepository,
     TopicRepository,
@@ -63,6 +64,7 @@ class AbstractUnitOfWork(ABC):
     category_repository: CategoryRepository
     topic_repository: TopicRepository
     post_repository: PostRepository
+    search_repository: SearchRepository
     user_repository: UserRepository
     content_acl_repository: ContentAclRepository
     chat_repository: DirectChatRepository
@@ -189,6 +191,7 @@ class UnitOfWork(AbstractUnitOfWork):
         )
         self.topic_repository = TopicRepository(self.session)
         self.post_repository = PostRepository(self.session)
+        self.search_repository = SearchRepository(self.session)
         self.user_repository = UserRepository(self.session)
         self.content_acl_repository = ContentAclRepository(
             self.session,

@@ -17,7 +17,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="/src/styles/main.css?v=20261225-card2" />
+    <link rel="stylesheet" href="/src/styles/main.css?v=20261226-search" />
     <script>if (localStorage.getItem('side-closed')) document.documentElement.classList.add('side-closed');</script>
   </head>
   <body>
@@ -69,7 +69,7 @@
                 </div>
               </div>
             </div>
-            <button class="icon-button search-toggle" type="button" aria-label="Открыть поиск" hidden>⌕</button>
+            <button class="icon-button search-toggle" type="button" aria-label="Открыть поиск">⌕</button>
             <div class="header-user" hidden>
               <img class="header-user__avatar" alt="" hidden>
               <a class="header-user__name" href="/profile"></a>
@@ -80,7 +80,7 @@
             <a class="login-button" href="/api/auth/start" data-auth="guest">Войти</a>
           </div>
         </div>
-        <div class="search-panel" hidden><div class="container"><label><span class="sr-only">Поиск</span><input id="search-input" type="search" placeholder="Поиск по форуму" /></label><button class="search-submit" type="button">Найти</button></div></div>
+        <div class="search-panel" hidden><form class="container" data-search-form><label><span class="sr-only">Поиск</span><input id="search-input" name="q" type="search" placeholder="Поиск по форуму" required minlength="2" maxlength="100" /></label><button class="search-submit" type="submit">Найти</button></form></div>
       </header>
 
       <div class="layout">
@@ -125,6 +125,6 @@
         </div>
       </div>
     </div>
-    <script type="module" src="/src/main.js?v=20261225-card2"></script>
+    <script type="module" src="/src/main.js?v=20261226-search"></script>
   </body>
 </html>

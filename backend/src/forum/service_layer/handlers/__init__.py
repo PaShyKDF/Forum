@@ -41,6 +41,9 @@ from forum.service_layer.handlers.posts import (
     handle_get_topic_posts_command,
     handle_update_post_command,
 )
+from forum.service_layer.handlers.search import (
+    handle_search_forum_command,
+)
 from forum.service_layer.handlers.support import (
     handle_create_support_ticket_command,
 )
@@ -206,6 +209,9 @@ def get_command_handlers() -> dict[
         ),
         commands.DeleteTopicCommand: (
             handle_delete_topic_command
+        ),
+        commands.SearchForumCommand: (
+            handle_search_forum_command
         ),
         commands.SearchUsersCommand: (
             handle_search_users_command

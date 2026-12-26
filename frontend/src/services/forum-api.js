@@ -312,6 +312,33 @@ export const forumApi = {
     return mapPost(post);
   },
 
+  async search(q, categoryId) {
+    const params = new URLSearchParams({ q });
+    if (categoryId) {
+      params.set('category_id', categoryId);
+    }
+    const [found, categories] = await Promise.all([
+      request(`/api/search?${params}`),
+      request('/api/categories'),
+    ]);
+    return {
+      category: categories.find(({ id }) => String(id) === categoryId),
+      categories: found.categories,
+      topics: mapTopicRowsWithCategory(found.topics, categories),
+      posts: found.posts.map((post) => ({
+        id: post.id,
+        topicId: post.topic_id,
+        topicTitle: post.topic_title,
+        author: post.author,
+        date: formatDateTime(post.created_at),
+        snippet: post.snippet,
+        parentId: post.parent_post_id,
+        page: post.roots_page,
+        repliesPage: post.replies_page || 1,
+      })),
+    };
+  },
+
   async getTopics(filter) {
     const params = new URLSearchParams();
     if (filter === 'active' || filter === 'participated') {
