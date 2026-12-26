@@ -3,12 +3,13 @@
 from datetime import datetime, timedelta
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import false, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from forum.adapters.repositories.base import SQLAlchemyRepository
-from forum.domain.models import Post, Topic
+from forum.domain.access import topic_is_readable
+from forum.domain.models import Category, Post, Topic
 from forum.service_layer.timeutils import utc_now_naive
 
 
@@ -342,6 +343,29 @@ class TopicRepository(SQLAlchemyRepository[Topic, int]):
         result = await self.session.execute(stmt)
         posts = list(result.scalars().unique().all())
         return {post.topic_id: post for post in posts}
+
+    async def list_for_sitemap(self) -> list[tuple[int, int, datetime]]:
+        """
+        Темы, видимые гостю, с датой последнего изменения сообщений.
+
+        Returns:
+            Список (topic_id, category_id, дата), свежие первыми.
+        """
+        changed_at = func.max(Post.updated_at)
+        stmt = (
+            select(Topic.id, Topic.category_id, changed_at)
+            .join(Topic.category)
+            .join(Post, Post.topic_id == Topic.id)
+            .where(
+                topic_is_readable(Topic, Category, false(), False),
+                Post.is_active.is_(True),
+            )
+            .group_by(Topic.id)
+            .order_by(changed_at.desc())
+            # shortcut: в одном файле до 50 000 адресов, потом разбить
+            .limit(40_000)
+        )
+        return [tuple(row) for row in await self.session.execute(stmt)]
 
     async def get_first_posts(
         self,

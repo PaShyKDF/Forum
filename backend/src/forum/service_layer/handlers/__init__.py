@@ -54,6 +54,7 @@ from forum.service_layer.handlers.test import (
 )
 from forum.service_layer.handlers.topics import (
     handle_create_topic_command,
+    handle_get_sitemap_topics_command,
     handle_get_topic_by_id_command,
     handle_get_topics_command,
     handle_record_topic_view_command,
@@ -120,6 +121,9 @@ def get_command_handlers() -> dict[
             handle_delete_category_command
         ),
         commands.GetTopicsCommand: handle_get_topics_command,
+        commands.GetSitemapTopicsCommand: (
+            handle_get_sitemap_topics_command
+        ),
         commands.GetTopicByIdCommand: (
             handle_get_topic_by_id_command
         ),

@@ -1,7 +1,9 @@
 """HTML темы для поисковиков: заголовок, текст, экранирование, 404."""
 
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
+from xml.etree import ElementTree
 
 import pytest
 
@@ -71,3 +73,31 @@ async def test_unavailable_topic_is_404_with_plain_shell(
     command = bus.handle.await_args.args[0]
     assert command.current_user_uid is None
     assert command.is_admin is False
+
+
+@pytest.mark.asyncio
+async def test_sitemap_lists_topics_and_their_categories():
+    bus = AsyncMock()
+    bus.handle.return_value = [
+        (7, 3, datetime(2026, 12, 26, 9, 5, 1)),
+        (8, 3, datetime(2026, 12, 25)),
+    ]
+    response = await pages.get_sitemap(bus)
+    root = ElementTree.fromstring(response.body)
+    ns = '{http://www.sitemaps.org/schemas/sitemap/0.9}'
+    urls = {
+        url.findtext(f'{ns}loc').removeprefix(pages._site_url()):
+            url.findtext(f'{ns}lastmod')
+        for url in root
+    }
+    assert urls['/topic/7'] == '2026-12-26T09:05:01Z'
+    assert urls['/category/3'] is None
+    assert len(root) == len(urls) == len(pages.PUBLIC_PATHS) + 3
+
+
+@pytest.mark.asyncio
+async def test_robots_keeps_api_open_for_rendering():
+    text = (await pages.get_robots()).body.decode()
+    assert 'Disallow: /api/auth/\n' in text
+    assert 'Disallow: /api/\n' not in text
+    assert text.endswith('/sitemap.xml\n')

@@ -208,6 +208,24 @@ async def handle_get_topic_by_id_command(
 
 
 @log
+async def handle_get_sitemap_topics_command(
+    command: commands.GetSitemapTopicsCommand,
+    uow: unit_of_work.AbstractUnitOfWork,
+) -> list[tuple[int, int, datetime]]:
+    """
+    Темы для карты сайта: только видимые гостю.
+
+    Args:
+        command: без параметров.
+        uow: Unit of Work текущего запроса.
+
+    Returns:
+        Список (topic_id, category_id, последнее изменение).
+    """
+    return await uow.topic_repository.list_for_sitemap()
+
+
+@log
 async def handle_update_topic_title_command(
     command: commands.UpdateTopicTitleCommand,
     uow: unit_of_work.AbstractUnitOfWork,

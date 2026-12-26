@@ -1,12 +1,12 @@
-"""HTML страницы темы с готовыми заголовком и текстом для поисковиков."""
+"""Для поисковиков: готовая страница темы, sitemap.xml и robots.txt."""
 
 from html import escape
 from pathlib import Path
 import re
 from textwrap import shorten
 
-from fastapi import APIRouter, Depends
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Depends, Response
+from fastapi.responses import HTMLResponse, PlainTextResponse
 
 from forum.config import configuration
 from forum.domain import commands
@@ -21,7 +21,22 @@ router = APIRouter(prefix='/pages', tags=['pages'])
 # Папка frontend примонтирована в контейнер API (docker-compose)
 INDEX_HTML = Path('/src/frontend/index.html')
 DESCRIPTION_LENGTH = 160
+PUBLIC_PATHS = ('/', '/categories', '/active', '/rules', '/contact')
+# /api целиком не закрываем: без него поисковик не покажет страницы.
+# /api/auth/ — ссылка «Войти», она уводит в Keycloak.
+PRIVATE_PATHS = (
+    '/api/auth/',
+    '/search',
+    '/login',
+    '/profile',
+    '/participated',
+    '/chats',
+)
 _BREAK_RE = re.compile(r'<br\s*/?>|\n', re.IGNORECASE)
+
+
+def _site_url() -> str:
+    return configuration.keycloak.frontend_url.rstrip('/')
 
 
 def _post_lines(body: str) -> list[str]:
@@ -65,7 +80,6 @@ def render_topic_page(shell: str, topic: TopicDetailResponse) -> str:
     description = shorten(description, DESCRIPTION_LENGTH, placeholder='…')
     page_note = f' — страница {page}' if page > 1 else ''
     title = escape(topic.title + page_note)
-    site = configuration.keycloak.frontend_url.rstrip('/')
     links = ''.join(
         f'<a href="{_page_path(topic.id, number)}">{label}</a> '
         for number, label, exists in (
@@ -92,7 +106,7 @@ def render_topic_page(shell: str, topic: TopicDetailResponse) -> str:
             r'<meta name="description" content="[^"]*" />',
             f'<meta name="description" content="{escape(description)}" />'
             '<link rel="canonical"'
-            f' href="{escape(site + _page_path(topic.id, page))}" />',
+            f' href="{escape(_site_url() + _page_path(topic.id, page))}" />',
         ),
         (r'(?<=aria-live="polite">)(?=</main>)', content),
     )
@@ -141,3 +155,58 @@ async def get_topic_page(
     if number > 1 and not topic.posts.items:
         return HTMLResponse(shell, status_code=404, headers=headers)
     return HTMLResponse(render_topic_page(shell, topic), headers=headers)
+
+
+@router.api_route(
+    '/sitemap.xml',
+    methods=['GET', 'HEAD'],
+    include_in_schema=False,
+)
+async def get_sitemap(
+    message_bus: MessageBus = Depends(get_message_bus),
+) -> Response:
+    """
+    Карта сайта: общие страницы, категории и темы, видимые гостю.
+
+    Args:
+        message_bus: Depends MessageBus.
+
+    Returns:
+        XML по протоколу sitemaps.org.
+    """
+    topics = await message_bus.handle(commands.GetSitemapTopicsCommand())
+    categories = sorted({category_id for _, category_id, _ in topics})
+    entries = [
+        *((path, None) for path in PUBLIC_PATHS),
+        *((f'/category/{category_id}', None) for category_id in categories),
+        *(
+            (_page_path(topic_id, 1), changed_at)
+            for topic_id, _, changed_at in topics
+        ),
+    ]
+    urls = ''.join(
+        f'<url><loc>{escape(_site_url() + path)}</loc>'
+        + (f'<lastmod>{changed_at:%Y-%m-%dT%H:%M:%SZ}</lastmod>'
+           if changed_at else '')
+        + '</url>\n'
+        for path, changed_at in entries
+    )
+    return Response(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f'{urls}</urlset>\n',
+        media_type='application/xml',
+    )
+
+
+@router.api_route(
+    '/robots.txt',
+    methods=['GET', 'HEAD'],
+    include_in_schema=False,
+)
+async def get_robots() -> PlainTextResponse:
+    """Что поисковикам не обходить и где карта сайта."""
+    rules = ''.join(f'Disallow: {path}\n' for path in PRIVATE_PATHS)
+    return PlainTextResponse(
+        f'User-agent: *\n{rules}\nSitemap: {_site_url()}/sitemap.xml\n',
+    )

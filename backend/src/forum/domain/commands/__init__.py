@@ -44,6 +44,7 @@ from .search import SearchForumCommand
 from .support import CreateSupportTicketCommand
 from .topics import (
     CreateTopicCommand,
+    GetSitemapTopicsCommand,
     GetTopicByIdCommand,
     GetTopicsCommand,
     RecordTopicViewCommand,
@@ -83,6 +84,7 @@ __all__ = [
     'GetOrCreateDirectChatCommand',
     'GetLastPostLocationCommand',
     'GetPostRepliesCommand',
+    'GetSitemapTopicsCommand',
     'GetTopicByIdCommand',
     'GetTopicMembersCommand',
     'GetTopicPostsCommand',
