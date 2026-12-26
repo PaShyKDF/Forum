@@ -1,4 +1,4 @@
-"""Для поисковиков: готовая страница темы, sitemap.xml и robots.txt."""
+"""Для поисковиков: готовые страницы тем и категорий, sitemap.xml и robots.txt."""
 
 from html import escape
 from pathlib import Path
@@ -12,6 +12,7 @@ from forum.config import configuration
 from forum.domain import commands
 from forum.domain.exceptions import DomainError
 from forum.domain.schemas import PostItemResponse, TopicDetailResponse
+from forum.domain.schemas.categories import CategoryTopicsResponse
 from forum.service_layer.handlers.search import searchable_text
 from forum.service_layer.messagebus import MessageBus, get_message_bus
 
@@ -20,6 +21,8 @@ router = APIRouter(prefix='/pages', tags=['pages'])
 
 # Папка frontend примонтирована в контейнер API (docker-compose)
 INDEX_HTML = Path('/src/frontend/index.html')
+# Тот же текст — SITE_TITLE в frontend/src/main.js
+SITE_TITLE = 'Диагностика кармы. Взгляд изнутри'
 DESCRIPTION_LENGTH = 160
 PUBLIC_PATHS = ('/', '/categories', '/active', '/rules', '/contact')
 # /api целиком не закрываем: без него поисковик не покажет страницы.
@@ -59,6 +62,36 @@ def _page_path(topic_id: int, page: int) -> str:
     return f'/topic/{topic_id}' + (f'?page={page}' if page > 1 else '')
 
 
+def _fill_shell(
+    shell: str,
+    *,
+    title: str,
+    description: str,
+    path: str,
+    content: str,
+) -> str:
+    """Подставляет в index.html заголовок, описание, адрес и текст."""
+    short = shorten(description, DESCRIPTION_LENGTH, placeholder='…')
+    replacements = (
+        (
+            r'<title>[^<]*</title>',
+            f'<title>{escape(title)} — {SITE_TITLE}</title>',
+        ),
+        (
+            r'<meta name="description" content="[^"]*" />',
+            f'<meta name="description" content="{escape(short)}" />'
+            f'<link rel="canonical" href="{escape(_site_url() + path)}" />',
+        ),
+        (r'(?<=aria-live="polite">)(?=</main>)', content),
+    )
+    for pattern, value in replacements:
+        # Функция, а не строка: в тексте тем бывают \1 и \g
+        shell, count = re.subn(pattern, lambda _: value, shell, count=1)
+        if not count:
+            raise ValueError(f'В index.html не найдено: {pattern}')
+    return shell
+
+
 def render_topic_page(shell: str, topic: TopicDetailResponse) -> str:
     """
     Вставляет в index.html заголовок, описание и сообщения темы.
@@ -77,9 +110,7 @@ def render_topic_page(shell: str, topic: TopicDetailResponse) -> str:
     description = topic.description or (
         ' '.join(_post_lines(posts.items[0].body)) if posts.items else ''
     )
-    description = shorten(description, DESCRIPTION_LENGTH, placeholder='…')
     page_note = f' — страница {page}' if page > 1 else ''
-    title = escape(topic.title + page_note)
     links = ''.join(
         f'<a href="{_page_path(topic.id, number)}">{label}</a> '
         for number, label, exists in (
@@ -100,22 +131,55 @@ def render_topic_page(shell: str, topic: TopicDetailResponse) -> str:
         f'<div class="posts">{"".join(map(_post_html, posts.items))}</div>'
         f'{links}</section>'
     )
-    replacements = (
-        (r'<title>', f'<title>{title} — '),
-        (
-            r'<meta name="description" content="[^"]*" />',
-            f'<meta name="description" content="{escape(description)}" />'
-            '<link rel="canonical"'
-            f' href="{escape(_site_url() + _page_path(topic.id, page))}" />',
-        ),
-        (r'(?<=aria-live="polite">)(?=</main>)', content),
+    return _fill_shell(
+        shell,
+        title=topic.title + page_note,
+        description=description,
+        path=_page_path(topic.id, page),
+        content=content,
     )
-    for pattern, value in replacements:
-        # Функция, а не строка: в тексте тем бывают \1 и \g
-        shell, count = re.subn(pattern, lambda _: value, shell, count=1)
-        if not count:
-            raise ValueError(f'В index.html не найдено: {pattern}')
-    return shell
+
+
+def render_category_page(
+    shell: str,
+    category: CategoryTopicsResponse,
+) -> str:
+    """
+    Вставляет в index.html название категории и ссылки на её темы.
+
+    Args:
+        shell: содержимое frontend/index.html.
+        category: категория с темами, видимыми гостю.
+
+    Returns:
+        Готовый HTML.
+    """
+    description = f'Обсуждения в категории «{category.title}»'
+    if category.topics:
+        titles = ', '.join(topic.title for topic in category.topics)
+        description += f': {titles}'
+    topics = ''.join(
+        '<article class="post"><div class="post__body">'
+        f'<h2><a href="{_page_path(topic.id, 1)}">'
+        f'{escape(topic.title)}</a></h2>'
+        f'<div class="post__text">{escape(topic.description or "")}</div>'
+        '</div></article>'
+        for topic in category.topics
+    )
+    return _fill_shell(
+        shell,
+        title=category.title,
+        description=description,
+        path=f'/category/{category.id}',
+        content=(
+            '<div class="breadcrumbs"><a href="/">Форум</a><span>›</span>'
+            '<a href="/categories">Категории</a></div>'
+            '<section class="topic-page" data-prerendered>'
+            '<div class="topic-page__head">'
+            f'<h1>{escape(category.title)}</h1></div>'
+            f'<div class="posts">{topics}</div></section>'
+        ),
+    )
 
 
 @router.api_route(
@@ -155,6 +219,37 @@ async def get_topic_page(
     if number > 1 and not topic.posts.items:
         return HTMLResponse(shell, status_code=404, headers=headers)
     return HTMLResponse(render_topic_page(shell, topic), headers=headers)
+
+
+@router.api_route(
+    '/category/{category_id}',
+    methods=['GET', 'HEAD'],
+    response_class=HTMLResponse,
+    include_in_schema=False,
+)
+async def get_category_page(
+    category_id: int,
+    message_bus: MessageBus = Depends(get_message_bus),
+) -> HTMLResponse:
+    """
+    Страница категории такой, какой её видит гость.
+
+    Args:
+        category_id: ID категории.
+        message_bus: Depends MessageBus.
+
+    Returns:
+        HTMLResponse с кодом 200 или 404.
+    """
+    shell = INDEX_HTML.read_text(encoding='utf-8')
+    headers = {'Cache-Control': 'no-store'}
+    try:
+        category = await message_bus.handle(
+            commands.GetCategoryByIdCommand(category_id=category_id),
+        )
+    except DomainError:
+        return HTMLResponse(shell, status_code=404, headers=headers)
+    return HTMLResponse(render_category_page(shell, category), headers=headers)
 
 
 @router.api_route(

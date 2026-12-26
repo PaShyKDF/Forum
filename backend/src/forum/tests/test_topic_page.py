@@ -34,12 +34,30 @@ def test_page_has_title_description_text_and_links():
     page = pages.render_topic_page(
         SHELL, _topic(body='Раз<br>два &amp; <b>три</b>', page=2),
     )
-    assert '<title>Тема — страница 2 — Сайт</title>' in page
+    assert f'<title>Тема — страница 2 — {pages.SITE_TITLE}</title>' in page
     assert 'content="Раз два &amp; три"' in page
     assert 'Раз<br>два &amp; три' in page
     assert '/topic/7?page=2" />' in page
     assert 'href="/topic/7"' in page
     assert 'href="/topic/7?page=3"' in page
+
+
+def test_category_page_lists_topics_escaped():
+    page = pages.render_category_page(SHELL, SimpleNamespace(
+        id=3, title='Быт & "дом"',
+        topics=[
+            SimpleNamespace(id=7, title='<b>Йога</b>', description='<i>'),
+            SimpleNamespace(id=8, title='Сон', description=None),
+        ],
+    ))
+    assert (
+        f'<title>Быт &amp; &quot;дом&quot; — {pages.SITE_TITLE}</title>'
+        in page
+    )
+    assert '/category/3" />' in page
+    assert '<a href="/topic/7">&lt;b&gt;Йога&lt;/b&gt;</a>' in page
+    assert '<a href="/topic/8">Сон</a>' in page
+    assert '<b>' not in page and '<i>' not in page
 
 
 def test_page_escapes_html_and_hides_spoilers():

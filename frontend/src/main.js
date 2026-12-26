@@ -76,6 +76,7 @@ let notificationsState = {
 let pendingPostJump = null;
 let firstRender = true;
 
+// Тот же текст — SITE_TITLE в routers/pages.py
 const SITE_TITLE = 'Диагностика кармы. Взгляд изнутри';
 let chatReadObserver = null;
 let chatReadPending = new Set();
@@ -2472,10 +2473,10 @@ async function render() {
     return;
   }
 
-  // Заголовок и canonical из готовой страницы темы (routers/pages.py)
+  // Заголовок и canonical из готовой страницы (routers/pages.py)
   // верны только до первого перехода.
   if (!firstRender) {
-    document.title = SITE_TITLE;
+    document.title = `Форум «${SITE_TITLE}»`;
     document.querySelector('link[rel="canonical"]')?.remove();
   }
   firstRender = false;
@@ -2518,8 +2519,10 @@ async function render() {
         };
       }
     } else if (categoryMatch) {
+      const category = await forumApi.getCategory(categoryMatch[1]);
+      document.title = `${category.title} — ${SITE_TITLE}`;
       page = categoryTemplate(
-        await forumApi.getCategory(categoryMatch[1]),
+        category,
         {
           isAuthenticated: Boolean(currentUser),
           isAdmin: Boolean(currentUser?.is_admin),
