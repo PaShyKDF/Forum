@@ -35,6 +35,7 @@ from .notifications import (
 from .posts import (
     CreateReplyCommand,
     CreateTopicPostCommand,
+    GetLastPostLocationCommand,
     GetPostRepliesCommand,
     GetTopicPostsCommand,
     UpdatePostCommand,
@@ -80,6 +81,7 @@ __all__ = [
     'GetMyChatsCommand',
     'GetMyNotificationsCommand',
     'GetOrCreateDirectChatCommand',
+    'GetLastPostLocationCommand',
     'GetPostRepliesCommand',
     'GetTopicByIdCommand',
     'GetTopicMembersCommand',

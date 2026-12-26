@@ -30,6 +30,7 @@ from .notifications import (
 from .posts import (
     CreatePostRequest,
     PaginatedPostsResponse,
+    PostLocationResponse,
     PostItemResponse,
     QuotedPostResponse,
     UpdatePostRequest,
@@ -82,6 +83,7 @@ __all__ = [
     'MarkChatMessagesVisibleRequest',
     'MarkChatMessagesVisibleResponse',
     'PaginatedPostsResponse',
+    'PostLocationResponse',
     'PostItemResponse',
     'PostResponse',
     'PublicUserProfileResponse',

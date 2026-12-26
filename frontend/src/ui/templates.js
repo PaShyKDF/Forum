@@ -589,6 +589,7 @@ const restrictedBadge = (isRestricted) =>
     : '';
 
 const ARROW_DOWN_ICON = '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>';
+const LAST_POST_ICON = '<path d="m7 6 5 5 5-5"/><path d="m7 13 5 5 5-5"/>';
 const MORE_ICON = '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>';
 
 // Строка под названием темы: автор · когда создана · сообщений · просмотров.
@@ -695,10 +696,14 @@ export const topicTemplate = (
         ${viewer ? personAvatar(viewer) : ''}<span>Написать ответ…</span>
       </button>`
     : '';
+  const lastPostBtn = pageData.total
+    ? `<button class="topic-menu__button" type="button" data-action="jump-last-post" aria-label="К последнему сообщению" title="К последнему сообщению">${svgIcon(LAST_POST_ICON)}</button>`
+    : '';
   // Липкая шапка: показывается main.js, когда заголовок темы уходит за верх экрана.
   const stickyBar = `<div class="topic-sticky" data-topic-sticky hidden>
       <div class="topic-sticky__row container">
         <span class="topic-sticky__title" data-topic-title-sticky>${escapeHtml(topic.title)}</span>
+        ${lastPostBtn}
         ${canCompose ? '<button class="button" type="button" data-action="open-compose">Ответить</button>' : ''}
       </div>
     </div>`;
@@ -760,6 +765,7 @@ export const topicTemplate = (
           ${closedNote}
         </div>
         <div class="topic-head__tools">
+        ${lastPostBtn}
         ${
           canCompose
             ? `<button class="button topic-head__reply" type="button" data-action="open-compose" title="Перейти к форме ответа внизу">${svgIcon(ARROW_DOWN_ICON)}<span class="topic-head__reply-label">Ответить</span></button>`

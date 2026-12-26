@@ -5,7 +5,7 @@ from datetime import datetime
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import aliased, selectinload
 
 from forum.adapters.repositories.base import SQLAlchemyRepository
 from forum.domain.models import Post, User
@@ -362,6 +362,35 @@ class PostRepository(SQLAlchemyRepository[Post, int]):
         )
         result = await self.session.execute(stmt)
         return int(result.scalar_one())
+
+    async def get_last_visible(self, topic_id: int) -> Post | None:
+        """
+        Самое новое сообщение или ответ, видимое в теме.
+
+        Ответы на скрытое сообщение пропускаются: в теме их нет.
+
+        Args:
+            topic_id: ID темы.
+
+        Returns:
+            Post или None, если сообщений нет.
+        """
+        parent = aliased(Post)
+        stmt = (
+            select(Post)
+            .outerjoin(parent, parent.id == Post.reply_to_post_id)
+            .where(
+                Post.topic_id == topic_id,
+                Post.is_active.is_(True),
+                or_(
+                    Post.reply_to_post_id.is_(None),
+                    parent.is_active.is_(True),
+                ),
+            )
+            .order_by(Post.created_at.desc(), Post.id.desc())
+            .limit(1)
+        )
+        return await self.session.scalar(stmt)
 
     async def count_older_roots(
         self,

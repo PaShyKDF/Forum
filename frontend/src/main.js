@@ -659,6 +659,30 @@ async function focusPostFromJump(jump) {
   return scrollToPostElement(postId);
 }
 
+async function jumpToLastPost(button) {
+  const topicId = topicState.id;
+  button.disabled = true;
+  try {
+    const place = await forumApi.getLastPostLocation(topicId);
+    const rootId = place.parentPostId || place.postId;
+    // Нужное сообщение уже на экране — список не перерисовываем.
+    if (!document.getElementById(`post-${rootId}`)) {
+      const pageData = await forumApi.getTopicPosts(topicId, {
+        page: place.rootsPage,
+      });
+      if (topicState?.id !== topicId) {
+        return;
+      }
+      renderRoots(pageData);
+    }
+    await focusPostFromJump(place);
+  } catch (error) {
+    window.alert(error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function openNotification(item) {
   if (!item) {
     return;
@@ -924,6 +948,11 @@ async function handleTopicClick(event) {
 
   if (action === 'open-compose') {
     setComposeVisible(true);
+    return;
+  }
+
+  if (action === 'jump-last-post') {
+    void jumpToLastPost(actionBtn);
     return;
   }
 

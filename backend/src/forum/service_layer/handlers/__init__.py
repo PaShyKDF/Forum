@@ -38,6 +38,7 @@ from forum.service_layer.handlers.posts import (
     handle_create_reply_command,
     handle_create_topic_post_command,
     handle_get_post_replies_command,
+    handle_get_last_post_location_command,
     handle_get_topic_posts_command,
     handle_update_post_command,
 )
@@ -133,6 +134,9 @@ def get_command_handlers() -> dict[
         ),
         commands.GetTopicPostsCommand: (
             handle_get_topic_posts_command
+        ),
+        commands.GetLastPostLocationCommand: (
+            handle_get_last_post_location_command
         ),
         commands.GetPostRepliesCommand: (
             handle_get_post_replies_command

@@ -259,6 +259,16 @@ export const forumApi = {
     return mapPaginatedPosts(payload);
   },
 
+  async getLastPostLocation(topicId) {
+    const place = await request(`/api/topics/${topicId}/last-post`);
+    return {
+      postId: place.id,
+      parentPostId: place.parent_post_id,
+      rootsPage: place.roots_page,
+      repliesPage: place.replies_page,
+    };
+  },
+
   async getPostReplies(postId, { page = 1, pageSize } = {}) {
     const params = new URLSearchParams();
     params.set('page', String(page));

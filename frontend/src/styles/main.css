@@ -1886,7 +1886,7 @@ body{background:var(--page);font-family:var(--font-ui)}
 .topic-meta__dot{color:#b3beb7}
 /* Меню «⋯» с действиями админа и автора */
 .topic-menu{position:relative;flex:none}
-.topic-menu__button{display:grid;place-items:center;width:38px;height:38px;border-radius:10px;color:var(--forest);cursor:pointer;list-style:none}
+.topic-menu__button{display:grid;place-items:center;width:38px;height:38px;border-radius:10px;color:var(--forest);cursor:pointer;list-style:none;flex:none;padding:0;border:0;background:none}
 .topic-menu__button::-webkit-details-marker{display:none}
 .topic-menu__button:hover,.topic-menu[open] .topic-menu__button{background:var(--sage)}
 .topic-menu__button svg{width:20px;height:20px}

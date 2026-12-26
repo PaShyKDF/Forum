@@ -13,6 +13,7 @@ from forum.domain.schemas import (
     CreatePostRequest,
     PaginatedPostsResponse,
     PostItemResponse,
+    PostLocationResponse,
     TopicDetailResponse,
     TopicSummaryResponse,
 )
@@ -285,6 +286,47 @@ async def get_topic_posts(
         topic_id=topic_id,
         page=page,
         page_size=page_size,
+        current_user_uid=(
+            current_user.uid if current_user else None
+        ),
+        is_admin=bool(
+            current_user and current_user.is_admin,
+        ),
+    )
+    try:
+        return await message_bus.handle(command)
+    except DomainError as error:
+        raise_http_from_domain(error)
+
+
+@router.get(
+    '/{topic_id}/last-post',
+    response_model=PostLocationResponse,
+    summary='Где в теме последнее сообщение',
+)
+async def get_last_post_location(
+    topic_id: int,
+    current_user: UserResponse | None = Depends(
+        get_optional_current_user,
+    ),
+    message_bus: MessageBus = Depends(get_message_bus),
+) -> PostLocationResponse:
+    """
+    Находит последнее сообщение или ответ темы.
+
+    Args:
+        topic_id: ID темы.
+        current_user: текущий пользователь или None.
+        message_bus: Depends MessageBus.
+
+    Returns:
+        PostLocationResponse: ID и страницы сообщения.
+
+    Raises:
+        HTTPException: тема недоступна или пуста.
+    """
+    command = commands.GetLastPostLocationCommand(
+        topic_id=topic_id,
         current_user_uid=(
             current_user.uid if current_user else None
         ),

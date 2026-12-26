@@ -128,10 +128,20 @@ class PaginatedPostsResponse(BaseSchema):
     )
 
 
+class PostLocationResponse(BaseSchema):
+    """Место сообщения в теме."""
+
+    id: int
+    parent_post_id: int | None
+    roots_page: int
+    replies_page: int | None
+
+
 __all__ = [
     'CreatePostRequest',
     'UpdatePostRequest',
     'QuotedPostResponse',
     'PostItemResponse',
     'PaginatedPostsResponse',
+    'PostLocationResponse',
 ]
