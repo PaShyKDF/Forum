@@ -30,19 +30,30 @@ const mapTopicRow = (topic) => ({
   id: topic.id,
   title: topic.title,
   description: topic.description || '',
-  topics: 1,
   posts: topic.posts_count ?? 0,
   views: topic.views_count ?? 0,
   position: topic.position ?? 99,
-  isTopic: true,
   isRestricted: Boolean(topic.is_restricted),
+  isClosed: Boolean(topic.is_closed),
+  isPinned: Boolean(topic.is_pinned),
   canManage: Boolean(topic.can_manage),
+  author: topic.author
+    ? {
+        uid: topic.author.uid,
+        name: topic.author.display_name,
+        initials: topic.author.initials,
+        avatarUrl: topic.author.avatar_url || null,
+      }
+    : null,
+  firstPost: topic.first_post || '',
   lastPost: topic.last_post
     ? {
         title: topic.last_post.title,
         author: topic.last_post.author,
         authorUid: topic.last_post.author_uid || null,
         time: formatDateTime(topic.last_post.created_at),
+        createdAt: topic.last_post.created_at,
+        activity: topic.last_post.activity,
         topicId: topic.last_post.topic_id ?? topic.id,
       }
     : {
@@ -54,32 +65,20 @@ const mapTopicRow = (topic) => ({
       },
 });
 
-const mapCategoryRow = (category) => ({
+// Темы вне страницы своей категории: к каждой добавляется её категория.
+const mapTopicRowsWithCategory = (topics, categories) => {
+  const byId = new Map(categories.map(({ id, title }) => [id, { id, title }]));
+  return topics.map((topic) => ({
+    ...mapTopicRow(topic),
+    category: byId.get(topic.category_id),
+  }));
+};
+
+const mapCategory = (category) => ({
   id: category.id,
   title: category.title,
-  description: category.description || '',
-  topics: category.topics_count ?? 0,
-  posts: category.posts_count ?? 0,
-  position: category.position ?? 99,
-  isTopic: false,
-  isCategory: true,
-  isRestricted: Boolean(category.is_restricted),
-  canManage: Boolean(category.can_manage),
-  lastPost: category.last_post
-    ? {
-        title: category.last_post.title,
-        author: category.last_post.author,
-        authorUid: category.last_post.author_uid || null,
-        time: formatDateTime(category.last_post.created_at),
-        topicId: category.last_post.topic_id ?? null,
-      }
-    : {
-        title: '—',
-        author: '—',
-        authorUid: null,
-        time: '',
-        topicId: null,
-      },
+  position: category.position,
+  topics: (category.topics || []).map(mapTopicRow),
 });
 
 const mapAccessMember = (member) => ({
@@ -88,14 +87,6 @@ const mapAccessMember = (member) => ({
   displayName: member.display_name,
   initials: member.initials,
   avatarUrl: member.avatar_url || null,
-});
-
-const mapSectionWithCategories = (section) => ({
-  id: section.id,
-  title: section.title,
-  position: section.position ?? 99,
-  isTopic: Boolean(section.is_topic),
-  categories: (section.categories || []).map(mapCategoryRow),
 });
 
 const mapQuotedPost = (quoted) => {
@@ -128,6 +119,12 @@ const mapPost = (post) => ({
   authorUid: post.author?.uid || null,
   initials: post.author?.initials || '?',
   avatarUrl: post.author?.avatar_url || null,
+  replyAuthors: (post.reply_authors || []).map((author) => ({
+    uid: author.uid,
+    name: author.display_name,
+    initials: author.initials || '?',
+    avatarUrl: author.avatar_url || null,
+  })),
 });
 
 const mapPaginatedPosts = (payload) => ({
@@ -179,33 +176,30 @@ async function request(path, options = {}) {
 }
 
 export const forumApi = {
-  async getHome() {
-    const home = await request('/api/home');
-    const special = (home.special_sections || []).map(
-      mapSectionWithCategories,
+  // Порядок как на странице «Категории»: сначала специальные.
+  async getCategories() {
+    const categories = await request('/api/categories');
+    return categories.sort(
+      (a, b) => b.is_topic - a.is_topic || a.position - b.position,
     );
-    const regular = (home.sections || []).map(
-      mapSectionWithCategories,
-    );
+  },
+
+  async getHomeFeed() {
+    const feed = await request('/api/home/feed');
     return {
-      sections: [...special, ...regular],
-      communityMembersCount:
-        home.community_members_count ?? 0,
-      todayActiveMembersCount:
-        home.today_active_members_count ?? 0,
+      specialCategories: (feed.special_categories || []).map(mapCategory),
+      categories: (feed.categories || []).map(mapCategory),
+      popularTopics: mapTopicRowsWithCategory(
+        feed.popular_topics || [],
+        feed.categories || [],
+      ),
+      communityMembersCount: feed.community_members_count ?? 0,
+      todayActiveMembersCount: feed.today_active_members_count ?? 0,
     };
   },
 
-  async getSection(id) {
-    const section = await request(`/api/sections/${id}`);
-    return {
-      id: section.id,
-      title: section.title,
-      isTopic: Boolean(section.is_topic),
-      categories: (section.categories || []).map(
-        mapCategoryRow,
-      ),
-    };
+  async getCategory(id) {
+    return mapCategory(await request(`/api/categories/${id}`));
   },
 
   async getTopic(id, { page = 1, pageSize } = {}) {
@@ -221,12 +215,22 @@ export const forumApi = {
       id: topic.id,
       title: topic.title,
       description: topic.description || '',
-      section: topic.section?.title || '',
-      sectionId: topic.section?.id,
       category: topic.category?.title || '',
       categoryId: topic.category?.id,
       isClosed: Boolean(topic.is_closed),
       isRestricted: Boolean(topic.is_restricted),
+      authorUid: topic.author_uid || null,
+      author: topic.author
+        ? {
+            uid: topic.author.uid,
+            name: topic.author.display_name,
+            initials: topic.author.initials || '?',
+            avatarUrl: topic.author.avatar_url || null,
+          }
+        : null,
+      createdAt: topic.created_at || null,
+      postsCount: topic.posts_count ?? null,
+      views: topic.views_count ?? null,
       canManage: Boolean(topic.can_manage),
       canEditTitle: Boolean(topic.can_edit_title),
       postEditWindowHours: topic.post_edit_window_hours ?? 24,
@@ -253,6 +257,16 @@ export const forumApi = {
       `/api/topics/${topicId}/posts?${params.toString()}`,
     );
     return mapPaginatedPosts(payload);
+  },
+
+  async getLastPostLocation(topicId) {
+    const place = await request(`/api/topics/${topicId}/last-post`);
+    return {
+      postId: place.id,
+      parentPostId: place.parent_post_id,
+      rootsPage: place.roots_page,
+      repliesPage: place.replies_page,
+    };
   },
 
   async getPostReplies(postId, { page = 1, pageSize } = {}) {
@@ -308,6 +322,33 @@ export const forumApi = {
     return mapPost(post);
   },
 
+  async search(q, categoryId) {
+    const params = new URLSearchParams({ q });
+    if (categoryId) {
+      params.set('category_id', categoryId);
+    }
+    const [found, categories] = await Promise.all([
+      request(`/api/search?${params}`),
+      request('/api/categories'),
+    ]);
+    return {
+      category: categories.find(({ id }) => String(id) === categoryId),
+      categories: found.categories,
+      topics: mapTopicRowsWithCategory(found.topics, categories),
+      posts: found.posts.map((post) => ({
+        id: post.id,
+        topicId: post.topic_id,
+        topicTitle: post.topic_title,
+        author: post.author,
+        date: formatDateTime(post.created_at),
+        snippet: post.snippet,
+        parentId: post.parent_post_id,
+        page: post.roots_page,
+        repliesPage: post.replies_page || 1,
+      })),
+    };
+  },
+
   async getTopics(filter) {
     const params = new URLSearchParams();
     if (filter === 'active' || filter === 'participated') {
@@ -317,22 +358,11 @@ export const forumApi = {
     const path = query
       ? `/api/topics?${query}`
       : '/api/topics';
-    const topics = await request(path);
-    return topics.map(mapTopicRow);
-  },
-
-  async getForum(id) {
-    const category = await request(`/api/categories/${id}`);
-    return {
-      id: category.id,
-      title: category.title,
-      description: category.description || '',
-      section: category.section?.title || '',
-      sectionId: category.section?.id,
-      isRestricted: Boolean(category.is_restricted),
-      canManage: Boolean(category.can_manage),
-      topicList: (category.topics || []).map(mapTopicRow),
-    };
+    const [topics, categories] = await Promise.all([
+      request(path),
+      request('/api/categories'),
+    ]);
+    return mapTopicRowsWithCategory(topics, categories);
   },
 
   async createTopic(
@@ -362,34 +392,8 @@ export const forumApi = {
     });
   },
 
-  async createCategory(
-    sectionId,
-    {
-      title,
-      description,
-      isRestricted = false,
-      allowedUserUids = [],
-    },
-  ) {
-    const payload = {
-      title,
-      is_restricted: Boolean(isRestricted),
-      allowed_user_uids: allowedUserUids,
-    };
-    if (description != null && description !== '') {
-      payload.description = description;
-    }
-    return request(
-      `/api/sections/${sectionId}/categories`,
-      {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      },
-    );
-  },
-
-  async createSection({ title, isTopic = false }) {
-    return request('/api/sections', {
+  async createCategory({ title, isTopic = false }) {
+    return request('/api/categories', {
       method: 'POST',
       body: JSON.stringify({
         title,
@@ -398,31 +402,27 @@ export const forumApi = {
     });
   },
 
-  async updateSection(
-    sectionId,
-    { position, isTopic, title } = {},
-  ) {
-    const payload = {};
-    if (position !== undefined) {
-      payload.position = Number(position);
-    }
-    if (isTopic !== undefined) {
-      payload.is_topic = Boolean(isTopic);
-    }
-    if (title !== undefined) {
-      payload.title = title;
-    }
-    return request(`/api/sections/${sectionId}`, {
-      method: 'PATCH',
-      body: JSON.stringify(payload),
-    });
-  },
-
   async updateCategoryTitle(categoryId, title) {
     return request(`/api/categories/${categoryId}`, {
       method: 'PATCH',
       body: JSON.stringify({ title }),
     });
+  },
+
+  // Соседей внутри своей шкалы (специальные / обычные) сдвигает бэкенд.
+  async moveCategory(categoryId, position) {
+    return request(`/api/categories/${categoryId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ position }),
+    });
+  },
+
+  async deleteCategory(categoryId) {
+    return request(`/api/categories/${categoryId}`, { method: 'DELETE' });
+  },
+
+  async deleteTopic(topicId) {
+    return request(`/api/topics/${topicId}`, { method: 'DELETE' });
   },
 
   async searchUsers(query = '', limit = 30) {
@@ -439,36 +439,6 @@ export const forumApi = {
       initials: user.initials,
       avatarUrl: user.avatar_url || null,
     }));
-  },
-
-  async getCategoryMembers(categoryId) {
-    const members = await request(
-      `/api/categories/${categoryId}/members`,
-    );
-    return (members || []).map(mapAccessMember);
-  },
-
-  async setCategoryMembers(categoryId, userUids) {
-    const members = await request(
-      `/api/categories/${categoryId}/members`,
-      {
-        method: 'PUT',
-        body: JSON.stringify({ user_uids: userUids }),
-      },
-    );
-    return (members || []).map(mapAccessMember);
-  },
-
-  async setCategoryVisibility(categoryId, isRestricted) {
-    return request(
-      `/api/categories/${categoryId}/visibility`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify({
-          is_restricted: Boolean(isRestricted),
-        }),
-      },
-    );
   },
 
   async getTopicMembers(topicId) {

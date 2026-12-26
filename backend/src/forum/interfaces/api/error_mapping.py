@@ -14,7 +14,6 @@ from forum.domain.exceptions import (
     PermissionDeniedError,
     RateLimitExceededError,
     RegistrationDeniedError,
-    SectionTitleExistsError,
     SelfChatForbiddenError,
     TopicClosedError,
     TopicTitleExistsError,
@@ -69,7 +68,6 @@ def raise_http_from_domain(error: DomainError) -> None:
         (
             TopicTitleExistsError,
             CategoryTitleExistsError,
-            SectionTitleExistsError,
         ),
     ):
         raise HTTPException(

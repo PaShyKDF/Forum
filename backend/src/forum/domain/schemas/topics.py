@@ -9,7 +9,6 @@ from forum.domain.schemas.categories import (
     TopicSummaryResponse,
 )
 from forum.domain.schemas.posts import PaginatedPostsResponse
-from forum.domain.schemas.sections import SectionBriefResponse
 
 
 class CategoryBriefResponse(BaseSchema):
@@ -78,9 +77,21 @@ class TopicDetailResponse(BaseSchema):
         ),
     )
     views_count: int = Field(..., description='Просмотры')
-    section: SectionBriefResponse | None = Field(
+    author_uid: uuid.UUID | None = Field(
         None,
-        description='Раздел (хлебные крошки)',
+        description='UID автора темы (значок «Автор темы» у сообщений)',
+    )
+    author: AuthorResponse | None = Field(
+        None,
+        description='Автор темы (строка мета-данных в шапке)',
+    )
+    created_at: datetime | None = Field(
+        None,
+        description='Когда тема создана',
+    )
+    posts_count: int = Field(
+        0,
+        description='Все активные сообщения темы, с ответами',
     )
     category: CategoryBriefResponse = Field(
         ...,
@@ -142,7 +153,7 @@ class CreateTopicRequest(BaseSchema):
 
 
 class VisibilityUpdateRequest(BaseSchema):
-    """Скрыть или открыть категорию/тему."""
+    """Скрыть или открыть тему."""
 
     is_restricted: bool = Field(
         ...,

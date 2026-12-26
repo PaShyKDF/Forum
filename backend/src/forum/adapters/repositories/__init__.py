@@ -8,7 +8,7 @@ from .chats import DirectChatRepository, DirectMessageRepository
 from .content_acl import ContentAclRepository
 from .notifications import TopicNotificationRepository
 from .posts import PostRepository
-from .sections import SectionRepository
+from .search import SearchRepository
 from .support import SupportTicketRepository
 from .topic_views import TopicViewRepository
 from .topics import TopicRepository
@@ -21,7 +21,7 @@ __all__ = [
     'DirectChatRepository',
     'DirectMessageRepository',
     'PostRepository',
-    'SectionRepository',
+    'SearchRepository',
     'SupportTicketRepository',
     'TopicNotificationRepository',
     'TopicRepository',

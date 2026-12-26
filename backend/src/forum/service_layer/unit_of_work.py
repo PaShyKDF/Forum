@@ -19,7 +19,7 @@ from forum.adapters.repositories import (
     DirectChatRepository,
     DirectMessageRepository,
     PostRepository,
-    SectionRepository,
+    SearchRepository,
     SupportTicketRepository,
     TopicNotificationRepository,
     TopicRepository,
@@ -61,10 +61,10 @@ class AbstractUnitOfWork(ABC):
     """
 
     events: list[Event]
-    section_repository: SectionRepository
     category_repository: CategoryRepository
     topic_repository: TopicRepository
     post_repository: PostRepository
+    search_repository: SearchRepository
     user_repository: UserRepository
     content_acl_repository: ContentAclRepository
     chat_repository: DirectChatRepository
@@ -186,14 +186,12 @@ class UnitOfWork(AbstractUnitOfWork):
         """
         logger.debug('Создание сессии')
         self.session = self._session_factory()
-        self.section_repository = SectionRepository(
-            self.session,
-        )
         self.category_repository = CategoryRepository(
             self.session,
         )
         self.topic_repository = TopicRepository(self.session)
         self.post_repository = PostRepository(self.session)
+        self.search_repository = SearchRepository(self.session)
         self.user_repository = UserRepository(self.session)
         self.content_acl_repository = ContentAclRepository(
             self.session,

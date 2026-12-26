@@ -3,11 +3,12 @@
 from datetime import datetime, timedelta
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import false, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from forum.adapters.repositories.base import SQLAlchemyRepository
+from forum.domain.access import topic_is_readable
 from forum.domain.models import Category, Post, Topic
 from forum.service_layer.timeutils import utc_now_naive
 
@@ -192,7 +193,7 @@ class TopicRepository(SQLAlchemyRepository[Topic, int]):
         topic_id: int,
     ) -> Topic | None:
         """
-        Активная тема с категорией, разделом и автором.
+        Активная тема с категорией и автором.
 
         Args:
             topic_id: ID темы.
@@ -207,9 +208,7 @@ class TopicRepository(SQLAlchemyRepository[Topic, int]):
                 Topic.is_active.is_(True),
             )
             .options(
-                selectinload(Topic.category).selectinload(
-                    Category.section,
-                ),
+                selectinload(Topic.category),
                 selectinload(Topic.author),
             )
         )
@@ -245,6 +244,45 @@ class TopicRepository(SQLAlchemyRepository[Topic, int]):
         return {
             topic_id: count
             for topic_id, count in result.all()
+        }
+
+    async def get_recent_engagement(
+        self,
+        topic_ids: list[int],
+        *,
+        days: int = 30,
+    ) -> dict[int, tuple[int, int]]:
+        """
+        Сколько людей и сообщений было в темах за последние N дней.
+
+        Args:
+            topic_ids: список ID тем.
+            days: окно в днях (по умолчанию 30).
+
+        Returns:
+            Словарь topic_id → (разных авторов, сообщений).
+            Тем без свежих сообщений в нём нет.
+        """
+        if not topic_ids:
+            return {}
+
+        stmt = (
+            select(
+                Post.topic_id,
+                func.count(Post.author_id.distinct()),
+                func.count(Post.id),
+            )
+            .where(
+                Post.topic_id.in_(topic_ids),
+                Post.is_active.is_(True),
+                Post.created_at >= utc_now_naive() - timedelta(days=days),
+            )
+            .group_by(Post.topic_id)
+        )
+        result = await self.session.execute(stmt)
+        return {
+            topic_id: (authors, posts)
+            for topic_id, authors, posts in result.all()
         }
 
     async def count_by_author(
@@ -301,6 +339,61 @@ class TopicRepository(SQLAlchemyRepository[Topic, int]):
             .options(selectinload(Post.author))
             .distinct(Post.topic_id)
             .order_by(Post.topic_id, Post.created_at.desc())
+        )
+        result = await self.session.execute(stmt)
+        posts = list(result.scalars().unique().all())
+        return {post.topic_id: post for post in posts}
+
+    async def list_for_sitemap(self) -> list[tuple[int, int, datetime]]:
+        """
+        Темы, видимые гостю, с датой последнего изменения сообщений.
+
+        Returns:
+            Список (topic_id, category_id, дата), свежие первыми.
+        """
+        changed_at = func.max(Post.updated_at)
+        stmt = (
+            select(Topic.id, Topic.category_id, changed_at)
+            .join(Topic.category)
+            .join(Post, Post.topic_id == Topic.id)
+            .where(
+                topic_is_readable(Topic, Category, false(), False),
+                Post.is_active.is_(True),
+            )
+            .group_by(Topic.id)
+            .order_by(changed_at.desc())
+            # shortcut: в одном файле до 50 000 адресов, потом разбить
+            .limit(40_000)
+        )
+        return [tuple(row) for row in await self.session.execute(stmt)]
+
+    async def get_first_posts(
+        self,
+        topic_ids: list[int],
+    ) -> dict[int, Post]:
+        """
+        Стартовое активное сообщение по каждой теме.
+
+        Args:
+            topic_ids: список ID тем.
+
+        Returns:
+            Словарь topic_id → стартовый Post (с author).
+            Пустой dict при пустом topic_ids.
+        """
+        if not topic_ids:
+            return {}
+
+        stmt = (
+            select(Post)
+            .where(
+                Post.topic_id.in_(topic_ids),
+                Post.is_topic_starter.is_(True),
+                Post.is_active.is_(True),
+            )
+            .options(selectinload(Post.author))
+            .distinct(Post.topic_id)
+            .order_by(Post.topic_id, Post.created_at.asc())
         )
         result = await self.session.execute(stmt)
         posts = list(result.scalars().unique().all())

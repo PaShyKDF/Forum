@@ -1,7 +1,15 @@
 from typing import TYPE_CHECKING
 import uuid
 
-from sqlalchemy import Boolean, ForeignKey, Text, Uuid, false
+from sqlalchemy import (
+    Boolean,
+    ForeignKey,
+    Index,
+    Text,
+    Uuid,
+    false,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from forum.domain.models.base import Base
@@ -26,6 +34,14 @@ class Post(
     Base,
 ):
     """Сообщение внутри темы."""
+
+    __table_args__ = (
+        Index(
+            'ix_post_body_fts',
+            text("to_tsvector('russian', body)"),
+            postgresql_using='gin',
+        ),
+    )
 
     topic_id: Mapped[int] = mapped_column(
         ForeignKey('topic.id', ondelete='CASCADE'),

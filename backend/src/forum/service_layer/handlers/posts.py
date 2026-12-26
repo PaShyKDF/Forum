@@ -17,6 +17,7 @@ from forum.domain.models import Post
 from forum.domain.schemas.posts import (
     PaginatedPostsResponse,
     PostItemResponse,
+    PostLocationResponse,
 )
 from forum.service_layer import unit_of_work
 from forum.service_layer.access_control import (
@@ -27,6 +28,7 @@ from forum.service_layer.assemblers import (
     build_paginated_posts,
     build_post_item,
 )
+from forum.service_layer.handlers.notifications import locate_post
 from forum.service_layer.handlers.spam_guard import (
     check_message_limits,
 )
@@ -277,9 +279,13 @@ async def _paginated_posts(
     replies_counts = await uow.post_repository.get_replies_counts(
         parent_ids,
     )
+    reply_authors = await uow.post_repository.get_reply_authors(
+        [pid for pid in parent_ids if replies_counts.get(pid)],
+    )
     return build_paginated_posts(
         posts,
         replies_counts=replies_counts,
+        reply_authors=reply_authors,
         page=page,
         page_size=page_size,
         total=total,
@@ -336,6 +342,43 @@ async def handle_get_topic_posts_command(
         page_size=page_size,
         total=total,
         current_user_uid=command.current_user_uid,
+    )
+
+
+@log
+async def handle_get_last_post_location_command(
+    command: commands.GetLastPostLocationCommand,
+    uow: unit_of_work.AbstractUnitOfWork,
+) -> PostLocationResponse:
+    """
+    Где в теме стоит последнее сообщение (или ответ).
+
+    Args:
+        command: topic_id, uid и is_admin.
+        uow: Unit of Work текущего запроса.
+
+    Returns:
+        PostLocationResponse.
+
+    Raises:
+        EntityNotFoundError: Если тема недоступна или
+            в ней нет сообщений.
+    """
+    topic = await require_topic_read(
+        uow,
+        command.topic_id,
+        user_uid=command.current_user_uid,
+        is_admin=command.is_admin,
+    )
+    post = await uow.post_repository.get_last_visible(topic.id)
+    if post is None:
+        raise EntityNotFoundError('Post', command.topic_id)
+    parent_id, roots_page, replies_page = await locate_post(uow, post)
+    return PostLocationResponse(
+        id=post.id,
+        parent_post_id=parent_id,
+        roots_page=roots_page,
+        replies_page=replies_page,
     )
 
 

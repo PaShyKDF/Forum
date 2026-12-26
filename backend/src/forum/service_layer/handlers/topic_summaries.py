@@ -31,11 +31,15 @@ async def build_topic_summaries(
     last_posts = await uow.topic_repository.get_last_posts(
         topic_ids,
     )
+    first_posts = await uow.topic_repository.get_first_posts(
+        topic_ids,
+    )
     return [
         build_topic_summary(
             topic,
             posts_count=counts.get(topic.id, 0),
             last_post=last_posts.get(topic.id),
+            first_post=first_posts.get(topic.id),
         )
         for topic in topics
     ]

@@ -1,6 +1,7 @@
 """Сборка response-схем из ORM-моделей."""
 
 from datetime import datetime, timedelta
+import html
 import math
 import uuid
 
@@ -11,18 +12,14 @@ from forum.domain.models import (
     DirectChat,
     DirectMessage,
     Post,
-    Section,
     Topic,
     TopicNotification,
     User,
 )
 from forum.domain.schemas.categories import (
     AuthorResponse,
-    CategoryDetailResponse,
     CategoryResponse,
-    HomeResponse,
     LastPostResponse,
-    SectionDetailResponse,
     TopicSummaryResponse,
 )
 from forum.domain.schemas.chats import (
@@ -40,10 +37,6 @@ from forum.domain.schemas.posts import (
     PostItemResponse,
     QuotedPostResponse,
 )
-from forum.domain.schemas.sections import (
-    SectionBriefResponse,
-    SectionResponse,
-)
 from forum.domain.schemas.topics import (
     CategoryBriefResponse,
     PostResponse,
@@ -54,22 +47,12 @@ from forum.domain.schemas.users import (
     UserProfileResponse,
     UserResponse,
 )
+from forum.service_layer.timeutils import utc_now_naive
 from forum.service_layer.user_deletion import (
     is_user_deleted,
     public_display_name,
     public_initials,
 )
-
-
-def _category_core_fields(category: Category) -> dict:
-    """Общие поля категории для response-схем."""
-    return {
-        'id': category.id,
-        'title': category.title,
-        'description': category.description,
-        'position': category.position,
-        'section_id': category.section_id,
-    }
 
 
 def build_last_post(
@@ -94,7 +77,26 @@ def build_last_post(
         author_uid=post.author.uid,
         created_at=post.created_at,
         topic_id=topic.id,
+        activity=activity_level(post.created_at),
     )
+
+
+def activity_level(created_at: datetime) -> str:
+    """
+    Уровень активности по возрасту сообщения.
+
+    Args:
+        created_at: naive UTC время сообщения.
+
+    Returns:
+        'fresh', 'warm' или 'quiet' по порогам configuration.activity.
+    """
+    age = utc_now_naive() - created_at
+    if age <= timedelta(days=configuration.activity.fresh_days):
+        return 'fresh'
+    if age <= timedelta(days=configuration.activity.warm_days):
+        return 'warm'
+    return 'quiet'
 
 
 def build_topic_summary(
@@ -102,6 +104,7 @@ def build_topic_summary(
     *,
     posts_count: int = 0,
     last_post: Post | None = None,
+    first_post: Post | None = None,
 ) -> TopicSummaryResponse:
     """
     Строка темы для списков.
@@ -122,6 +125,7 @@ def build_topic_summary(
         position=topic.position,
         is_topic=topic.is_topic,
         is_pinned=topic.is_pinned,
+        is_closed=topic.is_closed,
         is_restricted=bool(
             getattr(topic, 'is_restricted', False),
         ),
@@ -129,153 +133,56 @@ def build_topic_summary(
         posts_count=posts_count,
         views_count=topic.views_count,
         last_post=build_last_post(topic, last_post),
+        author=(
+            build_author(first_post.author)
+            if first_post is not None and first_post.author is not None
+            else None
+        ),
+        first_post=(
+            first_post_excerpt(first_post.body)
+            if first_post is not None
+            else None
+        ),
     )
 
 
-def build_section_response(
-    section: Section,
-) -> SectionResponse:
+FIRST_POST_EXCERPT_LENGTH = 400
+
+
+def first_post_excerpt(body: str) -> str:
     """
-    Краткая карточка раздела.
+    Плоский текст начала сообщения для карточки темы.
 
     Args:
-        section: ORM Section.
+        body: HTML тела сообщения.
 
     Returns:
-        SectionResponse.
+        Текст без тегов и HTML-сущностей, не длиннее
+        FIRST_POST_EXCERPT_LENGTH (с многоточием при обрезке).
     """
-    return SectionResponse(
-        id=section.id,
-        title=section.title,
-        position=section.position,
-        is_topic=section.is_topic,
-    )
-
-
-def build_section_detail(
-    section: Section,
-    categories: list[CategoryResponse],
-) -> SectionDetailResponse:
-    """
-    Страница раздела со списком категорий.
-
-    Args:
-        section: ORM Section.
-        categories: уже собранные CategoryResponse.
-
-    Returns:
-        SectionDetailResponse.
-    """
-    return SectionDetailResponse(
-        id=section.id,
-        title=section.title,
-        position=section.position,
-        is_topic=section.is_topic,
-        categories=categories,
-    )
-
-
-def build_home_response(
-    special_sections: list[SectionDetailResponse],
-    sections: list[SectionDetailResponse],
-    *,
-    community_members_count: int = 0,
-    today_active_members_count: int = 0,
-) -> HomeResponse:
-    """
-    Главная: спец. и обычные разделы с категориями.
-
-    Args:
-        special_sections: разделы is_topic=True с категориями.
-        sections: обычные разделы с категориями.
-        community_members_count: всего участников.
-        today_active_members_count: активных за сегодня.
-
-    Returns:
-        HomeResponse.
-    """
-    return HomeResponse(
-        special_sections=special_sections,
-        sections=sections,
-        community_members_count=community_members_count,
-        today_active_members_count=today_active_members_count,
-    )
+    text = html.unescape(strip_message_tags(body))
+    if len(text) <= FIRST_POST_EXCERPT_LENGTH:
+        return text
+    return text[:FIRST_POST_EXCERPT_LENGTH].rstrip() + '…'
 
 
 def build_category_response(
     category: Category,
-    *,
-    topics_count: int = 0,
-    posts_count: int = 0,
-    last_post: Post | None = None,
 ) -> CategoryResponse:
     """
-    Карточка категории со счётчиками и last_post.
+    Краткая карточка категории.
 
     Args:
         category: ORM Category.
-        topics_count: число активных тем.
-        posts_count: число активных сообщений.
-        last_post: последнее сообщение (с topic и author).
 
     Returns:
         CategoryResponse.
     """
-    last_post_response = None
-    if (
-        last_post is not None
-        and last_post.topic is not None
-    ):
-        last_post_response = build_last_post(
-            last_post.topic,
-            last_post,
-        )
     return CategoryResponse(
-        **_category_core_fields(category),
-        is_restricted=bool(
-            getattr(category, 'is_restricted', False),
-        ),
-        can_manage=False,
-        topics_count=topics_count,
-        posts_count=posts_count,
-        last_post=last_post_response,
-    )
-
-
-def build_category_detail(
-    category: Category,
-    topics: list[TopicSummaryResponse],
-    *,
-    can_manage: bool = False,
-) -> CategoryDetailResponse:
-    """
-    Страница категории со списком тем.
-
-    Args:
-        category: ORM Category.
-        topics: TopicSummaryResponse по position.
-        can_manage: админские кнопки в UI.
-
-    Returns:
-        CategoryDetailResponse.
-    """
-    section = None
-    if category.section is not None:
-        section = SectionBriefResponse(
-            id=category.section.id,
-            title=category.section.title,
-        )
-    return CategoryDetailResponse(
         id=category.id,
         title=category.title,
-        description=category.description,
         position=category.position,
-        is_restricted=bool(
-            getattr(category, 'is_restricted', False),
-        ),
-        can_manage=can_manage,
-        section=section,
-        topics=topics,
+        is_topic=category.is_topic,
     )
 
 
@@ -506,6 +413,7 @@ def build_post_item(
     post: Post,
     *,
     replies_count: int = 0,
+    reply_authors: list[User] | None = None,
     current_user_uid: uuid.UUID | None = None,
 ) -> PostItemResponse:
     """
@@ -514,6 +422,7 @@ def build_post_item(
     Args:
         post: ORM Post с загруженным author.
         replies_count: число прямых ответов.
+        reply_authors: авторы ответов для стопки аватаров.
         current_user_uid: uid текущего пользователя.
 
     Returns:
@@ -532,6 +441,7 @@ def build_post_item(
         replies_count=replies_count,
         can_edit=can_edit_post(post, current_user_uid),
         author=build_author(post.author),
+        reply_authors=[build_author(u) for u in reply_authors or []],
     )
 
 
@@ -539,6 +449,7 @@ def build_paginated_posts(
     posts: list[Post],
     *,
     replies_counts: dict[int, int],
+    reply_authors: dict[int, list[User]] | None = None,
     page: int,
     page_size: int,
     total: int,
@@ -550,6 +461,7 @@ def build_paginated_posts(
     Args:
         posts: ORM Post текущей страницы (с author).
         replies_counts: post_id → число прямых ответов.
+        reply_authors: post_id → авторы ответов (стопка аватаров).
         page: номер страницы (1-based).
         page_size: размер страницы.
         total: всего сообщений без пагинации.
@@ -566,6 +478,7 @@ def build_paginated_posts(
             build_post_item(
                 post,
                 replies_count=replies_counts.get(post.id, 0),
+                reply_authors=(reply_authors or {}).get(post.id),
                 current_user_uid=current_user_uid,
             )
             for post in posts
@@ -613,29 +526,21 @@ def build_topic_detail(
     *,
     can_manage: bool = False,
     current_user_uid: uuid.UUID | None = None,
+    posts_count: int = 0,
 ) -> TopicDetailResponse:
     """
     Страница темы: метаданные + страница корневых сообщений.
 
     Args:
-        topic: ORM Topic с загруженной category.
+        topic: ORM Topic с загруженными category и author.
         posts_page: пагинированные корневые сообщения.
+        posts_count: все активные сообщения темы.
         can_manage: админские кнопки в UI.
         current_user_uid: uid текущего пользователя.
 
     Returns:
         TopicDetailResponse.
     """
-    section = None
-    category = topic.category
-    if (
-        category is not None
-        and getattr(category, 'section', None) is not None
-    ):
-        section = SectionBriefResponse(
-            id=category.section.id,
-            title=category.section.title,
-        )
     return TopicDetailResponse(
         id=topic.id,
         title=topic.title,
@@ -651,7 +556,14 @@ def build_topic_detail(
             current_user_uid,
         ),
         views_count=topic.views_count,
-        section=section,
+        author_uid=topic.author_id,
+        author=(
+            build_author(topic.author)
+            if getattr(topic, 'author', None) is not None
+            else None
+        ),
+        created_at=getattr(topic, 'created_at', None),
+        posts_count=posts_count,
         category=CategoryBriefResponse(
             id=topic.category.id,
             title=topic.category.title,

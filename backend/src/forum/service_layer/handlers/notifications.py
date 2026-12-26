@@ -5,6 +5,7 @@ from general.logger import log, logger
 from forum.config import configuration
 from forum.domain import commands
 from forum.domain.exceptions import EntityNotFoundError
+from forum.domain.models import Post
 from forum.domain.schemas.base import SuccessResponse
 from forum.domain.schemas.notifications import (
     MarkChatMessagesVisibleResponse,
@@ -17,6 +18,51 @@ from forum.service_layer.assemblers import (
     build_topic_notification_item,
 )
 from forum.service_layer.timeutils import utc_now_naive
+
+
+async def locate_post(
+    uow: unit_of_work.AbstractUnitOfWork,
+    post: Post,
+) -> tuple[int | None, int, int | None]:
+    """
+    Находит страницу темы, на которой стоит сообщение.
+
+    Args:
+        uow: Unit of Work текущего запроса.
+        post: Сообщение или ответ.
+
+    Returns:
+        (parent_post_id, roots_page, replies_page).
+    """
+    repository = uow.post_repository
+    sizes = configuration.discussions
+    if post.reply_to_post_id is None:
+        older = await repository.count_older_roots(
+            post.topic_id,
+            post.created_at,
+            post.id,
+        )
+        return None, older // sizes.roots_page_size + 1, None
+
+    roots_page = 1
+    parent = await repository.get_active_by_id(post.reply_to_post_id)
+    if parent is not None:
+        older = await repository.count_older_roots(
+            parent.topic_id,
+            parent.created_at,
+            parent.id,
+        )
+        roots_page = older // sizes.roots_page_size + 1
+    older = await repository.count_older_replies(
+        post.reply_to_post_id,
+        post.created_at,
+        post.id,
+    )
+    return (
+        post.reply_to_post_id,
+        roots_page,
+        older // sizes.replies_page_size + 1,
+    )
 
 
 async def _build_notification_item(
@@ -38,52 +84,13 @@ async def _build_notification_item(
         TopicNotificationItemResponse для списка.
     """
     post = notification.post
-    roots_page_size = configuration.discussions.roots_page_size
-    replies_page_size = (
-        configuration.discussions.replies_page_size
-    )
-
-    parent_post_id = None
-    roots_page = 1
-    replies_page = None
-
     if post is None:
         post = await uow.post_repository.get_active_by_id(
             notification.post_id,
         )
-
-    if post is not None:
-        if post.reply_to_post_id is None:
-            newer = await uow.post_repository.count_newer_roots(
-                post.topic_id,
-                post.created_at,
-            )
-            roots_page = newer // roots_page_size + 1
-        else:
-            parent_post_id = post.reply_to_post_id
-            parent = await uow.post_repository.get_active_by_id(
-                parent_post_id,
-            )
-            if parent is not None:
-                newer_roots = (
-                    await uow.post_repository.count_newer_roots(
-                        parent.topic_id,
-                        parent.created_at,
-                    )
-                )
-                roots_page = (
-                    newer_roots // roots_page_size + 1
-                )
-            newer_replies = (
-                await uow.post_repository.count_newer_replies(
-                    parent_post_id,
-                    post.created_at,
-                )
-            )
-            replies_page = (
-                newer_replies // replies_page_size + 1
-            )
-
+    parent_post_id, roots_page, replies_page = (
+        await locate_post(uow, post) if post else (None, 1, None)
+    )
     return build_topic_notification_item(
         notification,
         parent_post_id=parent_post_id,

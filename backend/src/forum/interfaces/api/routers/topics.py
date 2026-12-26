@@ -13,9 +13,11 @@ from forum.domain.schemas import (
     CreatePostRequest,
     PaginatedPostsResponse,
     PostItemResponse,
+    PostLocationResponse,
     TopicDetailResponse,
     TopicSummaryResponse,
 )
+from forum.domain.schemas.base import SuccessResponse
 from forum.domain.schemas.topics import (
     AccessMemberResponse,
     ClosedUpdateRequest,
@@ -66,7 +68,7 @@ async def get_topics(
     ),
     is_topic: bool | None = Query(
         None,
-        description='True — темы специальных разделов',
+        description='True — темы специальных категорий',
     ),
     filter_name: str | None = Query(
         None,
@@ -83,7 +85,7 @@ async def get_topics(
 
     Args:
         category_id: ID категории или None.
-        is_topic: фильтр специальных разделов или None.
+        is_topic: фильтр специальных категорий или None.
         filter_name: active | participated или None.
         current_user: текущий пользователь или None.
         message_bus: Depends MessageBus.
@@ -121,7 +123,7 @@ async def get_topics(
     summary='Тема со сообщениями',
     description=(
         'Метаданные темы и страница корневых сообщений '
-        '(новые сверху).'
+        '(старые сверху, новые внизу).'
     ),
 )
 async def get_topic_by_id(
@@ -248,7 +250,7 @@ async def update_topic_title(
     '/{topic_id}/posts',
     response_model=PaginatedPostsResponse,
     summary='Корневые сообщения темы',
-    description='Пагинация корневых сообщений (новые сверху).',
+    description='Пагинация корневых сообщений (старые сверху, новые внизу).',
 )
 async def get_topic_posts(
     topic_id: int,
@@ -284,6 +286,47 @@ async def get_topic_posts(
         topic_id=topic_id,
         page=page,
         page_size=page_size,
+        current_user_uid=(
+            current_user.uid if current_user else None
+        ),
+        is_admin=bool(
+            current_user and current_user.is_admin,
+        ),
+    )
+    try:
+        return await message_bus.handle(command)
+    except DomainError as error:
+        raise_http_from_domain(error)
+
+
+@router.get(
+    '/{topic_id}/last-post',
+    response_model=PostLocationResponse,
+    summary='Где в теме последнее сообщение',
+)
+async def get_last_post_location(
+    topic_id: int,
+    current_user: UserResponse | None = Depends(
+        get_optional_current_user,
+    ),
+    message_bus: MessageBus = Depends(get_message_bus),
+) -> PostLocationResponse:
+    """
+    Находит последнее сообщение или ответ темы.
+
+    Args:
+        topic_id: ID темы.
+        current_user: текущий пользователь или None.
+        message_bus: Depends MessageBus.
+
+    Returns:
+        PostLocationResponse: ID и страницы сообщения.
+
+    Raises:
+        HTTPException: тема недоступна или пуста.
+    """
+    command = commands.GetLastPostLocationCommand(
+        topic_id=topic_id,
         current_user_uid=(
             current_user.uid if current_user else None
         ),
@@ -481,6 +524,42 @@ async def set_topic_closed(
                 topic_id=topic_id,
                 is_closed=payload.is_closed,
                 actor_uid=current_user.uid,
+                is_admin=True,
+            ),
+        )
+    except DomainError as error:
+        raise_http_from_domain(error)
+
+
+@router.delete(
+    '/{topic_id}',
+    response_model=SuccessResponse,
+    summary='Удалить тему',
+    description='Только администратор. Удаляются и все сообщения темы.',
+)
+async def delete_topic(
+    topic_id: int,
+    current_user: UserResponse = Depends(get_forum_admin),
+    message_bus: MessageBus = Depends(get_message_bus),
+) -> SuccessResponse:
+    """
+    Удаляет тему безвозвратно (только админ).
+
+    Args:
+        topic_id: ID.
+        current_user: администратор форума.
+        message_bus: Depends MessageBus.
+
+    Returns:
+        SuccessResponse.
+
+    Raises:
+        HTTPException: 404, если удалять нечего.
+    """
+    try:
+        return await message_bus.handle(
+            commands.DeleteTopicCommand(
+                topic_id=topic_id,
                 is_admin=True,
             ),
         )

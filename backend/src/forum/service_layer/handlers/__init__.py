@@ -2,11 +2,9 @@ from collections.abc import Callable
 
 from forum.domain import commands, events
 from forum.service_layer.handlers.acl import (
-    handle_get_category_members_command,
+    handle_delete_topic_command,
     handle_get_topic_members_command,
     handle_search_users_command,
-    handle_set_category_members_command,
-    handle_set_category_visibility_command,
     handle_set_topic_closed_command,
     handle_set_topic_members_command,
     handle_set_topic_visibility_command,
@@ -16,10 +14,11 @@ from forum.service_layer.handlers.auth import (
 )
 from forum.service_layer.handlers.categories import (
     handle_create_category_command,
+    handle_delete_category_command,
     handle_get_categories_command,
     handle_get_category_by_id_command,
-    handle_get_home_command,
-    handle_update_category_title_command,
+    handle_get_home_feed_command,
+    handle_update_category_command,
 )
 from forum.service_layer.handlers.chats import (
     handle_get_chat_messages_command,
@@ -39,14 +38,12 @@ from forum.service_layer.handlers.posts import (
     handle_create_reply_command,
     handle_create_topic_post_command,
     handle_get_post_replies_command,
+    handle_get_last_post_location_command,
     handle_get_topic_posts_command,
     handle_update_post_command,
 )
-from forum.service_layer.handlers.sections import (
-    handle_create_section_command,
-    handle_get_section_by_id_command,
-    handle_get_sections_command,
-    handle_update_section_command,
+from forum.service_layer.handlers.search import (
+    handle_search_forum_command,
 )
 from forum.service_layer.handlers.support import (
     handle_create_support_ticket_command,
@@ -57,6 +54,7 @@ from forum.service_layer.handlers.test import (
 )
 from forum.service_layer.handlers.topics import (
     handle_create_topic_command,
+    handle_get_sitemap_topics_command,
     handle_get_topic_by_id_command,
     handle_get_topics_command,
     handle_record_topic_view_command,
@@ -106,19 +104,7 @@ def get_command_handlers() -> dict[
         commands.TrackGuestVisitCommand: (
             handle_track_guest_visit_command
         ),
-        commands.GetHomeCommand: handle_get_home_command,
-        commands.GetSectionsCommand: (
-            handle_get_sections_command
-        ),
-        commands.GetSectionByIdCommand: (
-            handle_get_section_by_id_command
-        ),
-        commands.CreateSectionCommand: (
-            handle_create_section_command
-        ),
-        commands.UpdateSectionCommand: (
-            handle_update_section_command
-        ),
+        commands.GetHomeFeedCommand: handle_get_home_feed_command,
         commands.GetCategoriesCommand: (
             handle_get_categories_command
         ),
@@ -128,10 +114,16 @@ def get_command_handlers() -> dict[
         commands.CreateCategoryCommand: (
             handle_create_category_command
         ),
-        commands.UpdateCategoryTitleCommand: (
-            handle_update_category_title_command
+        commands.UpdateCategoryCommand: (
+            handle_update_category_command
+        ),
+        commands.DeleteCategoryCommand: (
+            handle_delete_category_command
         ),
         commands.GetTopicsCommand: handle_get_topics_command,
+        commands.GetSitemapTopicsCommand: (
+            handle_get_sitemap_topics_command
+        ),
         commands.GetTopicByIdCommand: (
             handle_get_topic_by_id_command
         ),
@@ -146,6 +138,9 @@ def get_command_handlers() -> dict[
         ),
         commands.GetTopicPostsCommand: (
             handle_get_topic_posts_command
+        ),
+        commands.GetLastPostLocationCommand: (
+            handle_get_last_post_location_command
         ),
         commands.GetPostRepliesCommand: (
             handle_get_post_replies_command
@@ -208,26 +203,23 @@ def get_command_handlers() -> dict[
         commands.CreateSupportTicketCommand: (
             handle_create_support_ticket_command
         ),
-        commands.GetCategoryMembersCommand: (
-            handle_get_category_members_command
-        ),
-        commands.SetCategoryMembersCommand: (
-            handle_set_category_members_command
-        ),
         commands.GetTopicMembersCommand: (
             handle_get_topic_members_command
         ),
         commands.SetTopicMembersCommand: (
             handle_set_topic_members_command
         ),
-        commands.SetCategoryVisibilityCommand: (
-            handle_set_category_visibility_command
-        ),
         commands.SetTopicVisibilityCommand: (
             handle_set_topic_visibility_command
         ),
         commands.SetTopicClosedCommand: (
             handle_set_topic_closed_command
+        ),
+        commands.DeleteTopicCommand: (
+            handle_delete_topic_command
+        ),
+        commands.SearchForumCommand: (
+            handle_search_forum_command
         ),
         commands.SearchUsersCommand: (
             handle_search_users_command

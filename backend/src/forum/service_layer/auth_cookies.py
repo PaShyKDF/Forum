@@ -23,36 +23,31 @@ def sanitize_post_login_next(raw: str | None) -> str | None:
     """
     Проверяет next-URL для редиректа после логина.
 
-    Разрешены только SPA-пути вида #/… (без внешних URL).
+    Разрешены только пути сайта вида /… (без внешних URL и /api/).
+    Старый формат #/… приводится к новому.
 
     Args:
         raw: значение query/cookie next.
 
     Returns:
-        Нормализованный hash-путь или None.
+        Нормализованный путь или None.
     """
     if not raw:
         return None
     value = raw.strip()
     if not value or len(value) > _MAX_NEXT_LENGTH:
         return None
-    if (
-        '://' in value
-        or '//' in value
-        or '\n' in value
-        or '\r' in value
-    ):
+    if value.startswith(('#/', '/#/')):
+        value = value.split('#', maxsplit=1)[1]
+    if not value.startswith('/'):
         return None
-    if value.startswith('/#/'):
-        value = value[1:]
-    elif value.startswith('/'):
-        value = f'#{value}'
-    elif not value.startswith('#'):
-        value = f'#/{value.lstrip("/")}'
-    if not value.startswith('#/'):
+    if any(bad in value for bad in ('//', '\\', '\n', '\r')):
         return None
-    if value == '#/login' or value.startswith('#/login?'):
-        return '#/'
+    path = value.split('?', maxsplit=1)[0]
+    if path == '/login':
+        return '/'
+    if path == '/api' or path.startswith('/api/'):
+        return None
     return value
 
 
@@ -61,7 +56,7 @@ def build_post_login_url(next_path: str | None = None) -> str:
     Абсолютный URL фронта после успешного входа.
 
     Args:
-        next_path: безопасный hash-путь (#/topic/1) или None.
+        next_path: безопасный путь (/topic/1) или None.
 
     Returns:
         URL на frontend (по умолчанию главная).
@@ -69,7 +64,7 @@ def build_post_login_url(next_path: str | None = None) -> str:
     base = configuration.keycloak.frontend_url.rstrip('/')
     safe = sanitize_post_login_next(next_path)
     if safe:
-        return f'{base}/{safe}'
+        return f'{base}{safe}'
     return configuration.keycloak.post_login_redirect
 
 
@@ -82,7 +77,7 @@ def set_post_login_next_cookie(
 
     Args:
         response: HTTP-ответ с Set-Cookie.
-        next_path: безопасный hash-путь (#/topic/1).
+        next_path: безопасный путь (/topic/1).
     """
     response.set_cookie(
         key=POST_LOGIN_NEXT_COOKIE,

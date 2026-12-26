@@ -1,11 +1,9 @@
 """Команды CQRS."""
 
 from .acl import (
-    GetCategoryMembersCommand,
+    DeleteTopicCommand,
     GetTopicMembersCommand,
     SearchUsersCommand,
-    SetCategoryMembersCommand,
-    SetCategoryVisibilityCommand,
     SetTopicClosedCommand,
     SetTopicMembersCommand,
     SetTopicVisibilityCommand,
@@ -14,10 +12,11 @@ from .auth import EnsureUserCommand
 from .base import Command, EchoTestCommand
 from .categories import (
     CreateCategoryCommand,
+    DeleteCategoryCommand,
     GetCategoriesCommand,
     GetCategoryByIdCommand,
-    GetHomeCommand,
-    UpdateCategoryTitleCommand,
+    GetHomeFeedCommand,
+    UpdateCategoryCommand,
 )
 from .chats import (
     GetChatMessagesCommand,
@@ -36,19 +35,16 @@ from .notifications import (
 from .posts import (
     CreateReplyCommand,
     CreateTopicPostCommand,
+    GetLastPostLocationCommand,
     GetPostRepliesCommand,
     GetTopicPostsCommand,
     UpdatePostCommand,
 )
-from .sections import (
-    CreateSectionCommand,
-    GetSectionByIdCommand,
-    GetSectionsCommand,
-    UpdateSectionCommand,
-)
+from .search import SearchForumCommand
 from .support import CreateSupportTicketCommand
 from .topics import (
     CreateTopicCommand,
+    GetSitemapTopicsCommand,
     GetTopicByIdCommand,
     GetTopicsCommand,
     RecordTopicViewCommand,
@@ -73,7 +69,6 @@ __all__ = [
     'Command',
     'CreateCategoryCommand',
     'CreateReplyCommand',
-    'CreateSectionCommand',
     'CreateSupportTicketCommand',
     'CreateTopicCommand',
     'CreateTopicPostCommand',
@@ -82,15 +77,14 @@ __all__ = [
     'EnsureUserCommand',
     'GetCategoriesCommand',
     'GetCategoryByIdCommand',
-    'GetCategoryMembersCommand',
     'GetChatMessagesCommand',
-    'GetHomeCommand',
+    'GetHomeFeedCommand',
     'GetMyChatsCommand',
     'GetMyNotificationsCommand',
     'GetOrCreateDirectChatCommand',
+    'GetLastPostLocationCommand',
     'GetPostRepliesCommand',
-    'GetSectionByIdCommand',
-    'GetSectionsCommand',
+    'GetSitemapTopicsCommand',
     'GetTopicByIdCommand',
     'GetTopicMembersCommand',
     'GetTopicPostsCommand',
@@ -102,20 +96,20 @@ __all__ = [
     'GetUserAvatarCommand',
     'MarkChatMessagesVisibleCommand',
     'MarkNotificationReadCommand',
+    'SearchForumCommand',
     'SearchUsersCommand',
     'SendDirectMessageCommand',
-    'SetCategoryMembersCommand',
-    'SetCategoryVisibilityCommand',
     'SetTopicClosedCommand',
     'SetTopicMembersCommand',
     'SetTopicVisibilityCommand',
     'TrackGuestVisitCommand',
     'TrackGuestVisitResult',
-    'UpdateCategoryTitleCommand',
+    'UpdateCategoryCommand',
     'UpdatePostCommand',
-    'UpdateSectionCommand',
     'UpdateTopicTitleCommand',
     'UpdateUserProfileCommand',
     'UploadUserAvatarCommand',
+    'DeleteCategoryCommand',
+    'DeleteTopicCommand',
     'DeleteUserAvatarCommand',
 ]

@@ -55,14 +55,14 @@ def test_extract_falls_back_to_peer():
 
 @pytest.mark.asyncio
 async def test_resolve_keeps_public_ip():
-    request = _request(forwarded='203.0.113.10')
+    request = _request(forwarded='8.8.8.8')
     with patch.object(
         client_ip_mod.configuration.visitors,
         'use_egress_ip_when_private',
         True,
     ):
         result = await resolve_client_ip(request)
-    assert result == '203.0.113.10'
+    assert result == '8.8.8.8'
 
 
 @pytest.mark.asyncio

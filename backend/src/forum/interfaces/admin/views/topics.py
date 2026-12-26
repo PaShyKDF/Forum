@@ -60,7 +60,7 @@ class TopicAdmin(BaseModelView, model=Topic):
         'author': 'Автор',
         'author_id': 'ID автора',
         'position': 'Позиция',
-        'is_topic': 'Спец. раздел',
+        'is_topic': 'Спец. категория',
         'is_pinned': 'Закреплена',
         'is_closed': 'Закрыта',
         'is_restricted': 'Скрытая',

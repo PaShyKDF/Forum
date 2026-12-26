@@ -43,9 +43,9 @@ export const authApi = {
    * По умолчанию возвращает на текущую SPA-страницу.
    */
   startUrl(returnPath) {
-    let next = returnPath ?? (location.hash || '#/');
-    if (next === '#/login' || next.startsWith('#/login?')) {
-      next = '#/';
+    let next = returnPath ?? (location.pathname + location.search);
+    if (next === '/login' || next.startsWith('/login?')) {
+      next = '/';
     }
     const params = new URLSearchParams({ next });
     return `${API_BASE_URL}/api/auth/start?${params.toString()}`;

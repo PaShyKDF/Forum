@@ -7,7 +7,7 @@
 from .base import Base
 from .categories import Category
 from .chats import DirectChat, DirectMessage
-from .content_acl import CategoryUserAccess, TopicUserAccess
+from .content_acl import TopicUserAccess
 from .mixins import (
     CreatedAtMixin,
     DescriptionMixin,
@@ -20,7 +20,6 @@ from .mixins import (
 )
 from .notifications import TopicNotification
 from .posts import Post
-from .sections import Section
 from .support import SupportTicket
 from .topic_views import TopicView
 from .topics import Topic
@@ -30,7 +29,6 @@ from .users import User
 __all__ = [
     'Base',
     'Category',
-    'CategoryUserAccess',
     'CreatedAtMixin',
     'DescriptionMixin',
     'DirectChat',
@@ -39,7 +37,6 @@ __all__ = [
     'IsActiveMixin',
     'PositionMixin',
     'Post',
-    'Section',
     'SupportTicket',
     'TitleNonUniqueMixin',
     'TitleUniqueMixin',

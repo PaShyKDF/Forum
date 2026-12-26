@@ -3,12 +3,12 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import aliased, selectinload
 
 from forum.adapters.repositories.base import SQLAlchemyRepository
-from forum.domain.models import Post
+from forum.domain.models import Post, User
 
 
 def _post_load_options():
@@ -18,6 +18,14 @@ def _post_load_options():
         selectinload(Post.quoted_post).selectinload(
             Post.author,
         ),
+    )
+
+
+def _earlier_than(created_at: datetime, post_id: int):
+    """Сообщения раньше данного в ленте: по времени, при равном — по id."""
+    return or_(
+        Post.created_at < created_at,
+        and_(Post.created_at == created_at, Post.id < post_id),
     )
 
 
@@ -126,7 +134,7 @@ class PostRepository(SQLAlchemyRepository[Post, int]):
         is_active: bool = True,
     ) -> list[Post]:
         """
-        Корневые сообщения темы (новые сверху).
+        Корневые сообщения темы (старые сверху, новые внизу).
 
         Args:
             topic_id: ID темы.
@@ -145,7 +153,7 @@ class PostRepository(SQLAlchemyRepository[Post, int]):
                 Post.is_active.is_(is_active),
             )
             .options(*_post_load_options())
-            .order_by(Post.created_at.desc())
+            .order_by(Post.created_at.asc(), Post.id.asc())
             .offset(offset)
             .limit(limit)
         )
@@ -242,6 +250,44 @@ class PostRepository(SQLAlchemyRepository[Post, int]):
             if parent_id is not None
         }
 
+    async def get_reply_authors(
+        self,
+        parent_ids: list[int],
+        *,
+        limit: int = 3,
+    ) -> dict[int, list[User]]:
+        """
+        Разные авторы активных ответов для стопки аватаров.
+
+        Args:
+            parent_ids: ID родительских сообщений.
+            limit: сколько авторов вернуть на родителя.
+
+        Returns:
+            parent_id → до limit авторов, по последнему ответу (свежие первыми).
+        """
+        if not parent_ids:
+            return {}
+
+        last_reply = func.max(Post.created_at)
+        stmt = (
+            select(Post.reply_to_post_id, User)
+            .join(User, User.uid == Post.author_id)
+            .where(
+                Post.reply_to_post_id.in_(parent_ids),
+                Post.is_active.is_(True),
+            )
+            .group_by(Post.reply_to_post_id, User.uid)
+            .order_by(Post.reply_to_post_id, last_reply.desc(), User.uid)
+        )
+        result = await self.session.execute(stmt)
+        authors: dict[int, list[User]] = {}
+        for parent_id, user in result.all():
+            bucket = authors.setdefault(parent_id, [])
+            if len(bucket) < limit:
+                bucket.append(user)
+        return authors
+
     async def list_replies(
         self,
         parent_post_id: int,
@@ -251,7 +297,7 @@ class PostRepository(SQLAlchemyRepository[Post, int]):
         is_active: bool = True,
     ) -> list[Post]:
         """
-        Прямые ответы на сообщение (новые сверху).
+        Прямые ответы на сообщение (старые сверху, новые внизу).
 
         Args:
             parent_post_id: ID родительского Post.
@@ -269,7 +315,7 @@ class PostRepository(SQLAlchemyRepository[Post, int]):
                 Post.is_active.is_(is_active),
             )
             .options(*_post_load_options())
-            .order_by(Post.created_at.desc())
+            .order_by(Post.created_at.asc(), Post.id.asc())
             .offset(offset)
             .limit(limit)
         )
@@ -317,55 +363,88 @@ class PostRepository(SQLAlchemyRepository[Post, int]):
         result = await self.session.execute(stmt)
         return int(result.scalar_one())
 
-    async def count_newer_roots(
+    async def get_last_visible(self, topic_id: int) -> Post | None:
+        """
+        Самое новое сообщение или ответ, видимое в теме.
+
+        Ответы на скрытое сообщение пропускаются: в теме их нет.
+
+        Args:
+            topic_id: ID темы.
+
+        Returns:
+            Post или None, если сообщений нет.
+        """
+        parent = aliased(Post)
+        stmt = (
+            select(Post)
+            .outerjoin(parent, parent.id == Post.reply_to_post_id)
+            .where(
+                Post.topic_id == topic_id,
+                Post.is_active.is_(True),
+                or_(
+                    Post.reply_to_post_id.is_(None),
+                    parent.is_active.is_(True),
+                ),
+            )
+            .order_by(Post.created_at.desc(), Post.id.desc())
+            .limit(1)
+        )
+        return await self.session.scalar(stmt)
+
+    async def count_older_roots(
         self,
         topic_id: int,
         created_at: datetime,
+        post_id: int,
         *,
         is_active: bool = True,
     ) -> int:
         """
-        Число корневых сообщений новее указанного времени.
+        Число корневых сообщений перед указанным (порядок created_at, id).
 
         Args:
             topic_id: ID темы.
-            created_at: граница (строго больше).
+            created_at: время сообщения.
+            post_id: ID сообщения (разбивает равные времена).
             is_active: фильтр активности.
 
         Returns:
-            Количество корневых Post с created_at > границы.
+            Сколько корней стоит раньше в ленте темы.
         """
         stmt = select(func.count(Post.id)).where(
             Post.topic_id == topic_id,
             Post.reply_to_post_id.is_(None),
             Post.is_active.is_(is_active),
-            Post.created_at > created_at,
+            _earlier_than(created_at, post_id),
         )
         result = await self.session.execute(stmt)
         return int(result.scalar_one() or 0)
 
-    async def count_newer_replies(
+    async def count_older_replies(
         self,
         parent_post_id: int,
         created_at: datetime,
+        post_id: int,
         *,
         is_active: bool = True,
     ) -> int:
         """
-        Число ответов новее указанного времени.
+        Число ответов перед указанным (порядок created_at, id).
 
         Args:
             parent_post_id: ID родительского Post.
-            created_at: граница (строго больше).
+            created_at: время ответа.
+            post_id: ID ответа (разбивает равные времена).
             is_active: фильтр активности.
 
         Returns:
-            Количество ответов с created_at > границы.
+            Сколько ответов стоит раньше в ветке.
         """
         stmt = select(func.count(Post.id)).where(
             Post.reply_to_post_id == parent_post_id,
             Post.is_active.is_(is_active),
-            Post.created_at > created_at,
+            _earlier_than(created_at, post_id),
         )
         result = await self.session.execute(stmt)
         return int(result.scalar_one() or 0)

@@ -28,6 +28,11 @@ class GetTopicByIdCommand(Command):
 
 
 @dataclass
+class GetSitemapTopicsCommand(Command):
+    """Темы, видимые гостю, для карты сайта."""
+
+
+@dataclass
 class CreateTopicCommand(Command):
     """Создать тему с первым сообщением."""
 

@@ -321,7 +321,7 @@ async def get_change_password_url(
     """
     Возвращает OIDC URL с kc_action=UPDATE_PASSWORD.
 
-    Ставит cookie next=#/, чтобы после отмены/успеха
+    Ставит cookie next=/, чтобы после отмены/успеха
     callback вернул пользователя на главную форума.
 
     Args:
@@ -335,5 +335,5 @@ async def get_change_password_url(
     )
     payload = ChangePasswordUrlResponse(url=url)
     response = JSONResponse(content=payload.model_dump())
-    set_post_login_next_cookie(response, '#/')
+    set_post_login_next_cookie(response, '/')
     return response

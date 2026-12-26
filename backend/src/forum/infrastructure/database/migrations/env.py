@@ -3,7 +3,7 @@ from logging.config import fileConfig
 from alembic import context
 from forum.config import configuration
 from forum.domain import models
-from sqlalchemy import engine_from_config, pool
+from sqlalchemy import engine_from_config, pool, text
 
 
 config = context.config
@@ -40,6 +40,9 @@ def run_migrations_online() -> None:
     )
 
     with connectable.connect() as connection:
+        # Нужно до создания индексов gin_trgm_ops; autogenerate расширения не видит
+        connection.execute(text('CREATE EXTENSION IF NOT EXISTS pg_trgm'))
+        connection.commit()
         context.configure(
             connection=connection,
             target_metadata=target_metadata,

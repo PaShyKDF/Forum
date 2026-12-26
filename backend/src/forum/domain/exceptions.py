@@ -200,21 +200,6 @@ class CategoryTitleExistsError(DomainError):
         )
 
 
-class SectionTitleExistsError(DomainError):
-    """
-    Раздел с таким названием уже существует.
-
-    title — конфликтующее название раздела.
-    """
-
-    def __init__(self, title: str):
-        self.title = title
-        super().__init__(
-            f'Раздел «{title}» уже существует',
-            'SECTION_TITLE_EXISTS',
-        )
-
-
 class RateLimitExceededError(DomainError):
     """
     Превышен лимит создания тем или сообщений.
@@ -256,20 +241,6 @@ class SelfChatForbiddenError(DomainError):
         )
 
 
-class CategoryAccessDeniedError(DomainError):
-    """
-    Нет доступа к категории.
-
-    Категория ограничена или пользователь не допущен.
-    """
-
-    def __init__(
-        self,
-        message: str = 'Нет доступа к этой категории',
-    ):
-        super().__init__(message, 'CATEGORY_ACCESS_DENIED')
-
-
 class TopicAccessDeniedError(DomainError):
     """
     Нет доступа к теме.
@@ -299,10 +270,8 @@ __all__ = [
     'InvalidQuoteError',
     'TopicTitleExistsError',
     'CategoryTitleExistsError',
-    'SectionTitleExistsError',
     'RateLimitExceededError',
     'ChatAccessDeniedError',
     'SelfChatForbiddenError',
-    'CategoryAccessDeniedError',
     'TopicAccessDeniedError',
 ]

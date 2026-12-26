@@ -18,6 +18,15 @@ class GetTopicPostsCommand(Command):
 
 
 @dataclass
+class GetLastPostLocationCommand(Command):
+    """Место последнего сообщения темы."""
+
+    topic_id: int
+    current_user_uid: uuid.UUID | None = None
+    is_admin: bool = False
+
+
+@dataclass
 class GetPostRepliesCommand(Command):
     """Страница прямых ответов на сообщение."""
 

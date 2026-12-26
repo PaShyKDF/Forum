@@ -2,10 +2,9 @@
 
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from forum.adapters.repositories.base import SQLAlchemyRepository
-from forum.domain.models import Category, Post, Topic
+from forum.domain.models import Category
 
 
 class CategoryRepository(SQLAlchemyRepository[Category, int]):
@@ -17,29 +16,52 @@ class CategoryRepository(SQLAlchemyRepository[Category, int]):
     async def list_filtered(
         self,
         *,
-        section_id: int | None = None,
+        is_topic: bool | None = None,
         is_active: bool = True,
     ) -> list[Category]:
         """
         Список категорий с фильтром и сортировкой.
 
-        Сортировка по position ASC; section подгружается.
+        Сортировка по position ASC.
 
         Args:
-            section_id: фильтр по разделу или None.
+            is_topic: фильтр флага is_topic или None.
             is_active: фильтр активности (по умолчанию True).
 
         Returns:
-            Список Category с section.
+            Список Category, отсортированный по position.
+        """
+        stmt = select(Category).where(
+            Category.is_active.is_(is_active),
+        )
+        if is_topic is not None:
+            stmt = stmt.where(Category.is_topic.is_(is_topic))
+        stmt = stmt.order_by(Category.position.asc())
+        result = await self.session.execute(stmt)
+        return list(result.scalars().unique().all())
+
+    async def list_scale(
+        self,
+        *,
+        is_topic: bool,
+    ) -> list[Category]:
+        """
+        Все категории шкалы (включая неактивные).
+
+        Сортировка по position ASC. Статус is_active
+        не фильтруется.
+
+        Args:
+            is_topic: True — специальные, False — обычные.
+
+        Returns:
+            Список Category шкалы по position.
         """
         stmt = (
             select(Category)
-            .where(Category.is_active.is_(is_active))
-            .options(selectinload(Category.section))
+            .where(Category.is_topic.is_(is_topic))
+            .order_by(Category.position.asc())
         )
-        if section_id is not None:
-            stmt = stmt.where(Category.section_id == section_id)
-        stmt = stmt.order_by(Category.position.asc())
         result = await self.session.execute(stmt)
         return list(result.scalars().unique().all())
 
@@ -48,21 +70,17 @@ class CategoryRepository(SQLAlchemyRepository[Category, int]):
         category_id: int,
     ) -> Category | None:
         """
-        Активная категория по ID (с разделом).
+        Активная категория по ID.
 
         Args:
             category_id: ID категории.
 
         Returns:
-            Category с section или None.
+            Category или None.
         """
-        stmt = (
-            select(Category)
-            .where(
-                Category.id == category_id,
-                Category.is_active.is_(True),
-            )
-            .options(selectinload(Category.section))
+        stmt = select(Category).where(
+            Category.id == category_id,
+            Category.is_active.is_(True),
         )
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
@@ -74,8 +92,6 @@ class CategoryRepository(SQLAlchemyRepository[Category, int]):
         """
         Категория по точному названию.
 
-        Статус is_active не фильтруется.
-
         Args:
             title: точное название категории.
 
@@ -86,185 +102,128 @@ class CategoryRepository(SQLAlchemyRepository[Category, int]):
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def get_max_position(
+    async def get_by_position(
         self,
-        section_id: int,
-    ) -> int:
+        *,
+        is_topic: bool,
+        position: int,
+    ) -> Category | None:
         """
-        Максимальный position в разделе.
+        Категория шкалы с точной позицией.
 
         Args:
-            section_id: ID раздела.
+            is_topic: шкала (спец / обычные).
+            position: искомый position.
 
         Returns:
-            max(position) или -1, если категорий нет.
+            Category или None, если слот свободен.
+        """
+        stmt = select(Category).where(
+            Category.is_topic.is_(is_topic),
+            Category.position == position,
+        )
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
+
+    async def get_max_position(
+        self,
+        *,
+        is_topic: bool,
+    ) -> int:
+        """
+        Максимальный position в шкале.
+
+        Args:
+            is_topic: шкала (спец / обычные).
+
+        Returns:
+            max(position) или 0, если категорий нет.
         """
         stmt = select(
-            func.coalesce(func.max(Category.position), -1),
-        ).where(Category.section_id == section_id)
+            func.coalesce(func.max(Category.position), 0),
+        ).where(Category.is_topic.is_(is_topic))
         result = await self.session.execute(stmt)
         return int(result.scalar_one())
 
-    async def assign_null_to_section(
+    async def list_from_position(
         self,
-        section_id: int,
-    ) -> int:
+        *,
+        is_topic: bool,
+        position: int,
+    ) -> list[Category]:
         """
-        Привязывает категории без раздела к указанному.
+        Категории шкалы с position >= указанного.
 
         Args:
-            section_id: ID раздела-назначения.
+            is_topic: шкала (спец / обычные).
+            position: нижняя граница включительно.
 
         Returns:
-            Число обновлённых строк.
+            Список Category по position ASC.
+        """
+        stmt = (
+            select(Category)
+            .where(
+                Category.is_topic.is_(is_topic),
+                Category.position >= position,
+            )
+            .order_by(Category.position.asc())
+        )
+        result = await self.session.execute(stmt)
+        return list(result.scalars().unique().all())
+
+    async def shift_positions_up(
+        self,
+        *,
+        is_topic: bool,
+        from_position: int,
+        exclude_id: int | None = None,
+    ) -> None:
+        """
+        Сдвигает position на +1 для записей >= from.
+
+        Args:
+            is_topic: шкала (спец / обычные).
+            from_position: начиная с какой позиции.
+            exclude_id: ID категории, которую не сдвигать.
         """
         stmt = (
             update(Category)
-            .where(Category.section_id.is_(None))
-            .values(section_id=section_id)
+            .where(
+                Category.is_topic.is_(is_topic),
+                Category.position >= from_position,
+            )
+            .values(position=Category.position + 1)
         )
-        result = await self.session.execute(stmt)
+        if exclude_id is not None:
+            stmt = stmt.where(Category.id != exclude_id)
+        await self.session.execute(stmt)
         await self.session.flush()
-        return int(result.rowcount or 0)
 
-    async def get_topics_counts(
+    async def shift_positions_down(
         self,
-        category_ids: list[int],
         *,
-        exclude_restricted: bool = False,
-    ) -> dict[int, int]:
+        is_topic: bool,
+        after_position: int,
+        exclude_id: int | None = None,
+    ) -> None:
         """
-        Число активных тем по id категорий.
+        Сдвигает position на -1 для записей > after.
 
         Args:
-            category_ids: список ID категорий.
-            exclude_restricted: исключить is_restricted
-                темы.
-
-        Returns:
-            Словарь category_id → число тем.
-            Пустой dict при пустом category_ids.
+            is_topic: шкала (спец / обычные).
+            after_position: позиции строго больше этой.
+            exclude_id: ID категории, которую не сдвигать.
         """
-        if not category_ids:
-            return {}
-
-        conditions = [
-            Topic.category_id.in_(category_ids),
-            Topic.is_active.is_(True),
-        ]
-        if exclude_restricted:
-            conditions.append(
-                Topic.is_restricted.is_(False),
-            )
-
         stmt = (
-            select(Topic.category_id, func.count(Topic.id))
-            .where(*conditions)
-            .group_by(Topic.category_id)
+            update(Category)
+            .where(
+                Category.is_topic.is_(is_topic),
+                Category.position > after_position,
+            )
+            .values(position=Category.position - 1)
         )
-        result = await self.session.execute(stmt)
-        return {
-            category_id: count
-            for category_id, count in result.all()
-        }
-
-    async def get_posts_counts(
-        self,
-        category_ids: list[int],
-        *,
-        exclude_restricted: bool = False,
-    ) -> dict[int, int]:
-        """
-        Число активных сообщений по id категорий.
-
-        Args:
-            category_ids: список ID категорий.
-            exclude_restricted: исключить is_restricted
-                темы.
-
-        Returns:
-            Словарь category_id → число Post.
-            Пустой dict при пустом category_ids.
-        """
-        if not category_ids:
-            return {}
-
-        conditions = [
-            Topic.category_id.in_(category_ids),
-            Topic.is_active.is_(True),
-            Post.is_active.is_(True),
-        ]
-        if exclude_restricted:
-            conditions.append(
-                Topic.is_restricted.is_(False),
-            )
-
-        stmt = (
-            select(
-                Topic.category_id,
-                func.count(Post.id),
-            )
-            .join(Post, Post.topic_id == Topic.id)
-            .where(*conditions)
-            .group_by(Topic.category_id)
-        )
-        result = await self.session.execute(stmt)
-        return {
-            category_id: count
-            for category_id, count in result.all()
-        }
-
-    async def get_last_posts(
-        self,
-        category_ids: list[int],
-        *,
-        exclude_restricted: bool = False,
-    ) -> dict[int, Post]:
-        """
-        Последнее активное сообщение по каждой категории.
-
-        Post загружается с author и topic (для title).
-
-        Args:
-            category_ids: список ID категорий.
-            exclude_restricted: исключить is_restricted
-                темы.
-
-        Returns:
-            Словарь category_id → последний Post.
-            Пустой dict при пустом category_ids.
-        """
-        if not category_ids:
-            return {}
-
-        conditions = [
-            Topic.category_id.in_(category_ids),
-            Topic.is_active.is_(True),
-            Post.is_active.is_(True),
-        ]
-        if exclude_restricted:
-            conditions.append(
-                Topic.is_restricted.is_(False),
-            )
-
-        stmt = (
-            select(Post)
-            .join(Topic, Post.topic_id == Topic.id)
-            .where(*conditions)
-            .options(
-                selectinload(Post.author),
-                selectinload(Post.topic),
-            )
-            .distinct(Topic.category_id)
-            .order_by(
-                Topic.category_id,
-                Post.created_at.desc(),
-            )
-        )
-        result = await self.session.execute(stmt)
-        posts = list(result.scalars().unique().all())
-        return {
-            post.topic.category_id: post
-            for post in posts
-            if post.topic is not None
-        }
+        if exclude_id is not None:
+            stmt = stmt.where(Category.id != exclude_id)
+        await self.session.execute(stmt)
+        await self.session.flush()

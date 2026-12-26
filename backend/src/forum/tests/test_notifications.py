@@ -203,10 +203,10 @@ async def test_get_my_notifications():
     uow.notification_repository.count_active_unread = (
         AsyncMock(return_value=1)
     )
-    uow.post_repository.count_newer_roots = AsyncMock(
+    uow.post_repository.count_older_roots = AsyncMock(
         return_value=0,
     )
-    uow.post_repository.count_newer_replies = AsyncMock(
+    uow.post_repository.count_older_replies = AsyncMock(
         return_value=0,
     )
     uow.post_repository.get_active_by_id = AsyncMock(

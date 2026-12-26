@@ -4,29 +4,33 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Форум «Диагностика кармы. Взгляд изнутри»" />
-    <title>Диагностика кармы. Взгляд изнутри</title>
+    <title>Форум «Диагностика кармы. Взгляд изнутри»</title>
     <link
       rel="icon"
-      href="./src/assets/icons/logo.jpg"
+      href="/src/assets/icons/logo.jpg"
       type="image/jpeg"
     />
     <link
       rel="apple-touch-icon"
-      href="./src/assets/icons/logo.jpg"
+      href="/src/assets/icons/logo.jpg"
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="./src/styles/main.css?v=20261022-logo" />
+    <link rel="stylesheet" href="/src/styles/main.css?v=20261226-titles" />
+    <script>if (localStorage.getItem('side-closed')) document.documentElement.classList.add('side-closed');</script>
   </head>
   <body>
     <div class="site-shell">
       <header class="site-header">
-        <div class="container header__row">
-          <a class="brand" href="#/" aria-label="На главную">
+        <div class="header__row">
+          <button class="side-toggle" type="button" aria-label="Меню" aria-controls="side" aria-expanded="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </button>
+          <a class="brand" href="/" aria-label="На главную">
             <span class="brand__mark" aria-hidden="true">
               <img
-                src="./src/assets/icons/logo.jpg"
+                src="/src/assets/icons/logo.jpg"
                 alt=""
                 width="39"
                 height="39"
@@ -34,21 +38,6 @@
             </span>
             <span><strong>Диагностика кармы</strong><small>Взгляд изнутри</small></span>
           </a>
-          <nav class="main-nav" aria-label="Основная навигация">
-            <a href="#/" data-nav>Форум</a>
-            <a href="#/active" data-nav>Активные темы</a>
-            <a href="#/participated" data-nav data-auth-only hidden>
-              С вашим участием
-            </a>
-            <a href="#/chats" data-nav data-auth-only hidden class="nav-chats">
-              Чаты
-              <span
-                class="header-badge header-badge--chats"
-                data-chats-badge
-                hidden
-              >0</span>
-            </a>
-          </nav>
           <div class="header__actions">
             <div class="header-notify" data-auth-only hidden>
               <button
@@ -80,29 +69,47 @@
                 </div>
               </div>
             </div>
-            <button class="icon-button search-toggle" type="button" aria-label="Открыть поиск" hidden>⌕</button>
+            <button class="icon-button search-toggle" type="button" aria-label="Открыть поиск">⌕</button>
             <div class="header-user" hidden>
               <img class="header-user__avatar" alt="" hidden>
-              <a class="header-user__name" href="#/profile"></a>
+              <a class="header-user__name" href="/profile"></a>
               <button class="icon-button header-user__logout" type="button" aria-label="Выйти" title="Выйти">
-                <img src="./src/assets/icons/logout.png" alt="" width="20" height="20">
+                <img src="/src/assets/icons/logout.png" alt="" width="20" height="20">
               </button>
             </div>
             <a class="login-button" href="/api/auth/start" data-auth="guest">Войти</a>
-            <button class="menu-button" type="button" aria-label="Открыть меню" aria-expanded="false"><i></i><i></i><i></i></button>
           </div>
         </div>
-        <div class="search-panel" hidden><div class="container"><label><span class="sr-only">Поиск</span><input id="search-input" type="search" placeholder="Поиск по форуму" /></label><button class="search-submit" type="button">Найти</button></div></div>
+        <div class="search-panel" hidden><form class="container" data-search-form><label><span class="sr-only">Поиск</span><input id="search-input" name="q" type="search" placeholder="Поиск по форуму" required minlength="2" maxlength="100" /></label><button class="search-submit" type="submit">Найти</button></form></div>
       </header>
 
+      <div class="layout">
+        <nav class="side" id="side" aria-label="Основная навигация">
+          <a href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/></svg><span>Главная</span></a>
+          <a href="/active"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>Активные темы</span></a>
+          <a href="/participated" data-auth-only hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 4-7 8-7s8 2 8 7"/></svg><span>С моим участием</span></a>
+          <a href="/chats" data-auth-only hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Чаты</span><b class="side__badge" data-chats-badge hidden>0</b></a>
+          <details open>
+            <summary>Категории</summary>
+            <div data-side-categories></div>
+          </details>
+          <details open>
+            <summary>О форуме</summary>
+            <a href="/rules"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7"/></svg><span>Правила</span></a>
+            <a href="/contact"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM3 7l9 7 9-7"/></svg><span>Контакты</span></a>
+            <a href="/support"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .8-1 1.7M12 17h.01"/></svg><span>Поддержка</span></a>
+          </details>
+        </nav>
+        <div class="side-shade" data-side-close></div>
+        <div class="layout__page">
       <main id="app" class="container app" aria-live="polite"></main>
 
       <footer class="site-footer">
         <div class="container footer__row">
-          <a class="brand brand--footer" href="#/">
+          <a class="brand brand--footer" href="/">
             <span class="brand__mark" aria-hidden="true">
               <img
-                src="./src/assets/icons/logo.jpg"
+                src="/src/assets/icons/logo.jpg"
                 alt=""
                 width="39"
                 height="39"
@@ -111,11 +118,13 @@
             <span><strong>Диагностика кармы</strong><small>Взгляд изнутри</small></span>
           </a>
           <p>Пространство для вдумчивого разговора, опыта и взаимной поддержки.</p>
-          <div><a href="#/rules">Правила</a><a href="#/contact">Связаться</a><a href="#/support">Техподдержка</a></div>
+          <div><a href="/rules">Правила</a><a href="/contact">Связаться</a><a href="/support">Техподдержка</a></div>
         </div>
         <div class="container footer__copyright">© 2026 Диагностика кармы. Взгляд изнутри</div>
       </footer>
+        </div>
+      </div>
     </div>
-    <script type="module" src="./src/main.js?v=20261015-hide-search"></script>
+    <script type="module" src="/src/main.js?v=20261226-titles"></script>
   </body>
 </html>

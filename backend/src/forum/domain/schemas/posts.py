@@ -106,6 +106,10 @@ class PostItemResponse(BaseSchema):
         ...,
         description='Автор',
     )
+    reply_authors: list[AuthorResponse] = Field(
+        default_factory=list,
+        description='До 3 разных авторов ответов, свежие первыми',
+    )
 
 
 class PaginatedPostsResponse(BaseSchema):
@@ -124,10 +128,20 @@ class PaginatedPostsResponse(BaseSchema):
     )
 
 
+class PostLocationResponse(BaseSchema):
+    """Место сообщения в теме."""
+
+    id: int
+    parent_post_id: int | None
+    roots_page: int
+    replies_page: int | None
+
+
 __all__ = [
     'CreatePostRequest',
     'UpdatePostRequest',
     'QuotedPostResponse',
     'PostItemResponse',
     'PaginatedPostsResponse',
+    'PostLocationResponse',
 ]

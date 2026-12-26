@@ -4,6 +4,7 @@ from general.logger import log, logger
 
 from forum.domain import commands
 from forum.domain.exceptions import EntityNotFoundError
+from forum.domain.schemas.base import SuccessResponse
 from forum.domain.schemas.topics import AccessMemberResponse
 from forum.domain.schemas.users import UserResponse
 from forum.service_layer import unit_of_work
@@ -35,40 +36,6 @@ def _member_response(user) -> AccessMemberResponse:
 
 
 @log
-async def handle_get_category_members_command(
-    command: commands.GetCategoryMembersCommand,
-    uow: unit_of_work.AbstractUnitOfWork,
-) -> list[AccessMemberResponse]:
-    """
-    Список пользователей в ACL категории.
-
-    Args:
-        command: ID категории и флаг is_admin.
-        uow: Unit of Work текущего запроса.
-
-    Returns:
-        Участники whitelist категории.
-
-    Raises:
-        PermissionDeniedError: Если вызывающий не админ.
-        EntityNotFoundError: Если категория не найдена.
-    """
-    require_admin(command.is_admin)
-    category = await uow.category_repository.get_by_id(
-        command.category_id,
-    )
-    if category is None:
-        raise EntityNotFoundError(
-            'Category',
-            command.category_id,
-        )
-    users = await uow.content_acl_repository.list_category_users(
-        command.category_id,
-    )
-    return [_member_response(user) for user in users]
-
-
-@log
 async def handle_get_topic_members_command(
     command: commands.GetTopicMembersCommand,
     uow: unit_of_work.AbstractUnitOfWork,
@@ -95,50 +62,6 @@ async def handle_get_topic_members_command(
         raise EntityNotFoundError('Topic', command.topic_id)
     users = await uow.content_acl_repository.list_topic_users(
         command.topic_id,
-    )
-    return [_member_response(user) for user in users]
-
-
-@log
-async def handle_set_category_members_command(
-    command: commands.SetCategoryMembersCommand,
-    uow: unit_of_work.AbstractUnitOfWork,
-) -> list[AccessMemberResponse]:
-    """
-    Заменяет whitelist пользователей категории.
-
-    Args:
-        command: ID категории, список uid, is_admin.
-        uow: Unit of Work текущего запроса.
-
-    Returns:
-        Актуальный список участников после сохранения.
-
-    Raises:
-        PermissionDeniedError: Если вызывающий не админ.
-        EntityNotFoundError: Если категория не найдена.
-    """
-    require_admin(command.is_admin)
-    category = await uow.category_repository.get_by_id(
-        command.category_id,
-    )
-    if category is None:
-        raise EntityNotFoundError(
-            'Category',
-            command.category_id,
-        )
-    await uow.content_acl_repository.set_category_users(
-        command.category_id,
-        command.user_uids,
-    )
-    await uow.commit()
-    users = await uow.content_acl_repository.list_category_users(
-        command.category_id,
-    )
-    logger.info(
-        'ACL категории %s: %s пользователей',
-        command.category_id,
-        len(users),
     )
     return [_member_response(user) for user in users]
 
@@ -182,51 +105,6 @@ async def handle_set_topic_members_command(
         len(users),
     )
     return [_member_response(user) for user in users]
-
-
-@log
-async def handle_set_category_visibility_command(
-    command: commands.SetCategoryVisibilityCommand,
-    uow: unit_of_work.AbstractUnitOfWork,
-) -> dict:
-    """
-    Включает или выключает ограничение категории.
-
-    ACL-список при открытии не очищается — нужен
-    для повторного скрытия.
-
-    Args:
-        command: ID категории, is_restricted, is_admin.
-        uow: Unit of Work текущего запроса.
-
-    Returns:
-        Словарь с id и is_restricted категории.
-
-    Raises:
-        PermissionDeniedError: Если вызывающий не админ.
-        EntityNotFoundError: Если категория не найдена.
-    """
-    require_admin(command.is_admin)
-    category = await uow.category_repository.get_by_id(
-        command.category_id,
-    )
-    if category is None:
-        raise EntityNotFoundError(
-            'Category',
-            command.category_id,
-        )
-    category.is_restricted = command.is_restricted
-    # ACL не очищаем при открытии — нужен для повторного скрытия
-    await uow.commit()
-    logger.info(
-        'Категория %s is_restricted=%s',
-        command.category_id,
-        command.is_restricted,
-    )
-    return {
-        'id': category.id,
-        'is_restricted': category.is_restricted,
-    }
 
 
 @log
@@ -303,6 +181,33 @@ async def handle_set_topic_closed_command(
         'id': topic.id,
         'is_closed': topic.is_closed,
     }
+
+
+@log
+async def handle_delete_topic_command(
+    command: commands.DeleteTopicCommand,
+    uow: unit_of_work.AbstractUnitOfWork,
+) -> SuccessResponse:
+    """
+    Удаляет тему; сообщения, доступы и просмотры — каскадом в БД.
+
+    Args:
+        command: ID темы, is_admin.
+        uow: Unit of Work текущего запроса.
+
+    Returns:
+        SuccessResponse.
+
+    Raises:
+        PermissionDeniedError: Если вызывающий не админ.
+        EntityNotFoundError: Если тема не найдена.
+    """
+    require_admin(command.is_admin)
+    if not await uow.topic_repository.delete(command.topic_id):
+        raise EntityNotFoundError('Topic', command.topic_id)
+    await uow.commit()
+    logger.info('Удалена тема %s', command.topic_id)
+    return SuccessResponse(message='Тема удалена')
 
 
 @log
