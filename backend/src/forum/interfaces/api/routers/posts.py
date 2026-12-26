@@ -1,4 +1,4 @@
-"""API сообщений: ответы и редактирование."""
+"""API сообщений: ответы, редактирование и удаление."""
 
 from fastapi import APIRouter, Depends, Query
 
@@ -8,6 +8,7 @@ from forum.domain.schemas import (
     CreatePostRequest,
     PaginatedPostsResponse,
     PostItemResponse,
+    SuccessResponse,
     UpdatePostRequest,
 )
 from forum.domain.schemas.users import UserResponse
@@ -130,7 +131,8 @@ async def create_reply(
     summary='Редактировать сообщение',
     description=(
         'Автор может править сообщение в пределах '
-        'окна из FORUM_POST_EDIT_WINDOW_HOURS.'
+        'окна из FORUM_POST_EDIT_WINDOW_HOURS, '
+        'администратор — любое и всегда.'
     ),
 )
 async def update_post(
@@ -140,7 +142,7 @@ async def update_post(
     message_bus: MessageBus = Depends(get_message_bus),
 ) -> PostItemResponse:
     """
-    Редактирует сообщение автором в окне правки.
+    Редактирует сообщение (автор в окне правки или админ).
 
     Args:
         post_id: ID сообщения.
@@ -159,6 +161,46 @@ async def update_post(
         author_id=current_user.uid,
         body=payload.body,
         quoted_post_id=payload.quoted_post_id,
+        is_admin=current_user.is_admin,
+    )
+    try:
+        return await message_bus.handle(command)
+    except DomainError as error:
+        raise_http_from_domain(error)
+
+
+@router.delete(
+    '/{post_id}',
+    response_model=SuccessResponse,
+    summary='Удалить сообщение',
+    description=(
+        'Автор может удалить сообщение в пределах '
+        'окна из FORUM_POST_EDIT_WINDOW_HOURS, '
+        'администратор — любое и всегда.'
+    ),
+)
+async def delete_post(
+    post_id: int,
+    current_user: UserResponse = Depends(get_current_user),
+    message_bus: MessageBus = Depends(get_message_bus),
+) -> SuccessResponse:
+    """
+    Удаляет сообщение (автор в окне правки или админ).
+
+    Args:
+        post_id: ID сообщения.
+        current_user: авторизованный пользователь.
+        message_bus: Depends MessageBus.
+
+    Returns:
+        SuccessResponse.
+
+    Raises:
+        HTTPException: при доменной ошибке прав/окна правки.
+    """
+    command = commands.DeletePostCommand(
+        post_id=post_id,
+        author_id=current_user.uid,
         is_admin=current_user.is_admin,
     )
     try:

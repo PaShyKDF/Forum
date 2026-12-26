@@ -154,7 +154,7 @@ class KeycloakConfig:
     """Настройки Keycloak OIDC.
 
     public URL — редиректы браузера (auth/logout).
-    internal URL — token/userinfo из API-контейнера.
+    internal URL — token/certs из API-контейнера.
     Для Docker: internal = host.docker.internal:<KC_PORT>,
     тот же frontend URL, что у браузера (не keycloak:8080).
     """
@@ -196,11 +196,11 @@ class KeycloakConfig:
         )
 
     @property
-    def userinfo_url(self) -> str:
-        """Userinfo endpoint (server-side, internal_base_url)."""
+    def certs_url(self) -> str:
+        """Открытые ключи realm (server-side, internal_base_url)."""
         return self._oidc_url(
             self.internal_base_url,
-            'userinfo',
+            'certs',
         )
 
     @property
@@ -243,7 +243,7 @@ class DiscussionsConfig:
 
     post_edit_window_hours: int = env.int(
         'FORUM_POST_EDIT_WINDOW_HOURS',
-        24,
+        168,
     )
     topic_edit_window_hours: int = env.int(
         'FORUM_TOPIC_EDIT_WINDOW_HOURS',

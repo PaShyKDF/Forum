@@ -1,9 +1,11 @@
+from fastapi import HTTPException
 from sqladmin.authentication import AuthenticationBackend
 from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 
 from forum.config import configuration
 from forum.service_layer.keycloak_client import KeycloakClient
+from forum.service_layer.token_verifier import verify_token
 
 
 # state в OAuth-callback: вход шёл из админки
@@ -48,13 +50,15 @@ class KeycloakAdminAuth(AuthenticationBackend):
             True, False или RedirectResponse при запрете.
         """
         token = request.cookies.get('access_token')
-        if not token or KeycloakClient.is_token_expired(
-            token,
-        ):
+        if not token:
+            return False
+        try:
+            claims = await verify_token(token)
+        except HTTPException:
             return False
 
         required_role = configuration.admin.required_role
-        if not KeycloakClient.has_role(token, required_role):
+        if not KeycloakClient.has_role(claims, required_role):
             return RedirectResponse(
                 url=(
                     f'{request.url_for("admin:login")}'

@@ -19,25 +19,42 @@ from forum.service_layer.messagebus import (
     MessageBus,
     get_message_bus,
 )
+from forum.service_layer.token_verifier import verify_token
 from forum.service_layer.visitor_cookies import read_anon_id
 
 
-def token_is_admin(token: str | None) -> bool:
+async def read_session_tokens(
+    access_token: str,
+    id_token: str | None,
+) -> tuple[dict, bool]:
     """
-    Проверяет, есть ли у access_token роль админа форума.
+    Проверяет токены и достаёт профиль и признак админа.
 
     Args:
-        token: JWT доступа Keycloak или None.
+        access_token: JWT доступа Keycloak.
+        id_token: OIDC id_token или None.
 
     Returns:
-        True, если в токене есть required_role админа.
+        (claims профиля, есть ли роль админа форума).
+
+    Raises:
+        HTTPException: 401, если access_token недействителен,
+            503, если ключи Keycloak недоступны.
     """
-    if not token:
-        return False
-    return KeycloakClient.has_role(
-        token,
+    claims = await verify_token(access_token)
+    is_admin = KeycloakClient.has_role(
+        claims,
         configuration.admin.required_role,
     )
+    if id_token:
+        try:
+            profile = await verify_token(id_token, token_type='ID')
+        except HTTPException:
+            # Обычное дело: после refresh в запросе ещё старый id_token
+            return claims, is_admin
+        if profile['sub'] == claims['sub']:
+            return profile, is_admin
+    return claims, is_admin
 
 
 def get_keycloak_client(request: Request) -> KeycloakClient:
@@ -79,33 +96,10 @@ async def get_token_from_cookie(
     )
 
 
-async def _user_info_from_token(
-    token: str,
-    keycloak: KeycloakClient,
-    request: Request,
-) -> dict:
-    """Профиль пользователя по access_token / id_token."""
-    id_token = request.cookies.get('id_token')
-    try:
-        if id_token and not KeycloakClient.is_token_expired(
-            id_token,
-        ):
-            return KeycloakClient.user_info_from_id_token(
-                id_token,
-            )
-        return await keycloak.get_user_info(token)
-    except Exception as exc:
-        raise HTTPException(
-            status_code=401,
-            detail='Invalid token',
-        ) from exc
-
-
 async def get_current_user(
     request: Request,
     response: Response,
     token: str | None = Depends(get_token_from_cookie),
-    keycloak: KeycloakClient = Depends(get_keycloak_client),
     message_bus: MessageBus = Depends(get_message_bus),
 ) -> UserResponse:
     """
@@ -119,7 +113,6 @@ async def get_current_user(
         request: текущий HTTP-запрос.
         response: ответ для очистки guest cookie.
         token: валидный access JWT или None.
-        keycloak: клиент Keycloak.
         message_bus: шина команд/событий.
 
     Returns:
@@ -134,10 +127,9 @@ async def get_current_user(
             detail='Не авторизован',
         )
 
-    user_info = await _user_info_from_token(
+    user_info, is_admin = await read_session_tokens(
         token,
-        keycloak,
-        request,
+        request.cookies.get('id_token'),
     )
     try:
         command = ensure_user_command_from_keycloak(
@@ -152,7 +144,7 @@ async def get_current_user(
         ) from exc
     user = await message_bus.handle(command)
     finalize_guest_cookie_after_login(response)
-    user.is_admin = token_is_admin(token)
+    user.is_admin = is_admin
     return user
 
 
@@ -160,7 +152,6 @@ async def get_optional_current_user(
     request: Request,
     response: Response,
     token: str | None = Depends(get_token_from_cookie),
-    keycloak: KeycloakClient = Depends(get_keycloak_client),
     message_bus: MessageBus = Depends(get_message_bus),
 ) -> UserResponse | None:
     """
@@ -172,7 +163,6 @@ async def get_optional_current_user(
         request: текущий HTTP-запрос.
         response: ответ для обновления cookies.
         token: валидный access JWT или None.
-        keycloak: клиент Keycloak.
         message_bus: шина команд/событий.
 
     Returns:
@@ -185,7 +175,6 @@ async def get_optional_current_user(
             request=request,
             response=response,
             token=token,
-            keycloak=keycloak,
             message_bus=message_bus,
         )
     except HTTPException:

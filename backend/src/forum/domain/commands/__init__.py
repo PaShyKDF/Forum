@@ -35,6 +35,7 @@ from .notifications import (
 from .posts import (
     CreateReplyCommand,
     CreateTopicPostCommand,
+    DeletePostCommand,
     GetLastPostLocationCommand,
     GetPostRepliesCommand,
     GetTopicPostsCommand,
@@ -110,6 +111,7 @@ __all__ = [
     'UpdateUserProfileCommand',
     'UploadUserAvatarCommand',
     'DeleteCategoryCommand',
+    'DeletePostCommand',
     'DeleteTopicCommand',
     'DeleteUserAvatarCommand',
 ]

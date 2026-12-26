@@ -227,6 +227,19 @@ class TopicNotificationRepository(
         await self.session.flush()
         return int(result.rowcount or 0)
 
+    async def hide_for_post(self, post_id: int) -> None:
+        """
+        Скрывает у всех уведомления об удалённом сообщении.
+
+        Args:
+            post_id: ID удалённого сообщения.
+        """
+        await self.session.execute(
+            update(TopicNotification)
+            .where(TopicNotification.post_id == post_id)
+            .values(is_active=False),
+        )
+
     async def delete_inactive_batch(
         self,
         *,

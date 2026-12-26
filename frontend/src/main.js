@@ -735,6 +735,32 @@ async function openNotification(item) {
   void navigate(`/topic/${item.topicId}?${params.toString()}`);
 }
 
+// После удаления: та же страница, а если она опустела — последняя.
+async function reloadAfterDelete(postEl) {
+  if (postEl.dataset.isRoot === '1') {
+    const load = (page) => forumApi.getTopicPosts(topicState.id, { page });
+    let pageData = await load(topicState.posts?.page || 1);
+    if (!pageData.items.length && pageData.totalPages) {
+      pageData = await load(pageData.totalPages);
+    }
+    renderRoots(pageData);
+    return;
+  }
+  const parentEl = postEl.parentElement.closest('[data-post-id]');
+  const parentId = Number(parentEl.dataset.postId);
+  const pageData = await loadReplies(
+    parentEl,
+    topicState.repliesCache.get(parentId)?.page || 1,
+  );
+  if (pageData && !pageData.items.length) {
+    if (pageData.totalPages) {
+      await loadReplies(parentEl, pageData.totalPages);
+    } else {
+      collapseReplies(parentEl);
+    }
+  }
+}
+
 async function changeRootsPage(page) {
   if (!topicState) {
     return;
@@ -1248,6 +1274,18 @@ async function handleTopicClick(event) {
     return;
   }
 
+  if (action === 'delete-post') {
+    openDeleteDialog({
+      title: 'Удалить сообщение?',
+      text: 'Отменить это нельзя. Если на сообщение уже ответили или оно первое в теме, вместо него останется надпись «Сообщение удалено».',
+      onConfirm: async () => {
+        await forumApi.deletePost(Number(postEl.dataset.postId));
+        await reloadAfterDelete(postEl);
+      },
+    });
+    return;
+  }
+
   if (action === 'edit-post') {
     const form = postEl.querySelector('[data-edit-form]');
     if (form) {
@@ -1318,8 +1356,8 @@ async function handleTopicClick(event) {
       renderQuotePreview(form, null);
       if (!updated.canEdit) {
         postEl
-          .querySelector('[data-action="edit-post"]')
-          ?.remove();
+          .querySelectorAll('[data-action="edit-post"], [data-action="delete-post"]')
+          .forEach((button) => button.remove());
       }
     } catch (error) {
       showError(form, error.message);

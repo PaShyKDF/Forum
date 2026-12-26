@@ -1,9 +1,6 @@
-"""HTTP-клиент Keycloak: OIDC token/userinfo и хелперы JWT."""
+"""HTTP-клиент Keycloak: OIDC-токены и ссылки входа."""
 
-import base64
-import json
 import logging
-import time
 from urllib.parse import urlencode
 
 import httpx
@@ -23,7 +20,7 @@ class KeycloakClient:
     Обёртка над OIDC-эндпоинтами Keycloak.
 
     Использует переданный httpx.AsyncClient (обычно общий
-    на lifespan приложения). Token/userinfo идут на
+    на lifespan приложения). Запросы токенов идут на
     internal_base_url; auth/logout URL — на public_base_url.
     """
 
@@ -188,70 +185,6 @@ class KeycloakClient:
 
         return response.json()
 
-    async def get_user_info(self, token: str) -> dict:
-        """
-        Профиль пользователя по access_token.
-
-        Сначала GET userinfo; при ошибке (часто из-за
-        разного iss на dual-host) — claims из JWT payload
-        без проверки подписи.
-
-        Args:
-            token: Bearer access_token.
-
-        Returns:
-            Словарь userinfo/claims (ожидается ключ sub).
-
-        Raises:
-            HTTPException: 401, если JWT битый или нет sub.
-        """
-        headers = {'Authorization': f'Bearer {token}'}
-        try:
-            response = await self.client.get(
-                configuration.keycloak.userinfo_url,
-                headers=headers,
-            )
-            if response.status_code == 200:
-                return response.json()
-            logger.warning(
-                'userinfo %s: %s — claims из JWT',
-                response.status_code,
-                response.text[:200],
-            )
-        except httpx.RequestError as e:
-            logger.warning(
-                'userinfo недоступен (%s) — claims из JWT',
-                e,
-            )
-
-        try:
-            payload = self.decode_token_payload(token)
-        except (ValueError, json.JSONDecodeError) as e:
-            raise HTTPException(
-                status_code=401,
-                detail=f'Invalid access token: {e}',
-            ) from e
-
-        if not payload.get('sub'):
-            raise HTTPException(
-                status_code=401,
-                detail='Invalid access token: no sub claim',
-            )
-        return payload
-
-    @classmethod
-    def user_info_from_id_token(cls, id_token: str) -> dict:
-        """
-        Достаёт claims профиля из OIDC id_token.
-
-        Args:
-            id_token: JWT id_token.
-
-        Returns:
-            Payload JWT как dict.
-        """
-        return cls.decode_token_payload(id_token)
-
     @staticmethod
     def resolve_redirect_uri(
         state: str | None = None,
@@ -343,104 +276,23 @@ class KeycloakClient:
         )
 
     @staticmethod
-    def decode_token_payload(token: str) -> dict:
+    def has_role(claims: dict, role: str) -> bool:
         """
-        Декодирует payload JWT без проверки подписи.
+        Есть ли роль в проверенных claims access_token.
 
         Args:
-            token: строка JWT (header.payload.signature).
-
-        Returns:
-            Объект payload.
-
-        Raises:
-            ValueError: некорректный формат или не-object JSON.
-        """
-        parts = token.split('.')
-        if len(parts) < 2:
-            raise ValueError('Некорректный JWT')
-
-        payload = parts[1]
-        padding = '=' * (-len(payload) % 4)
-        raw = base64.urlsafe_b64decode(payload + padding)
-        data = json.loads(raw)
-        if not isinstance(data, dict):
-            raise ValueError('Payload JWT не объект')
-        return data
-
-    @classmethod
-    def is_token_expired(cls, token: str) -> bool:
-        """
-        Проверяет claim exp access_token.
-
-        Args:
-            token: JWT access_token.
-
-        Returns:
-            True, если токен битый, без exp или уже истёк.
-        """
-        try:
-            payload = cls.decode_token_payload(token)
-        except (ValueError, json.JSONDecodeError):
-            return True
-
-        exp = payload.get('exp')
-        if exp is None:
-            return True
-        return int(exp) <= int(time.time())
-
-    @classmethod
-    def extract_roles(cls, token: str) -> set[str]:
-        """
-        Собирает роли из realm_access и resource_access.
-
-        Args:
-            token: JWT access_token.
-
-        Returns:
-            Множество имён ролей (строки).
-        """
-        payload = cls.decode_token_payload(token)
-        roles: set[str] = set()
-
-        realm_roles = payload.get('realm_access', {}).get(
-            'roles',
-            [],
-        )
-        if isinstance(realm_roles, list):
-            roles.update(str(role) for role in realm_roles)
-
-        client_id = configuration.keycloak.CLIENT_ID
-        resource_access = payload.get('resource_access', {})
-        if isinstance(resource_access, dict):
-            client_roles = resource_access.get(
-                client_id,
-                {},
-            ).get('roles', [])
-            if isinstance(client_roles, list):
-                roles.update(
-                    str(role) for role in client_roles
-                )
-
-        flat_roles = payload.get('roles', [])
-        if isinstance(flat_roles, list):
-            roles.update(str(role) for role in flat_roles)
-
-        return roles
-
-    @classmethod
-    def has_role(cls, token: str, role: str) -> bool:
-        """
-        Есть ли у access_token указанная роль.
-
-        Args:
-            token: JWT access_token.
+            claims: результат verify_token.
             role: имя роли (realm или client).
 
         Returns:
-            True при наличии роли; False при битом токене.
+            True при наличии роли.
         """
-        try:
-            return role in cls.extract_roles(token)
-        except (ValueError, json.JSONDecodeError):
-            return False
+        client = claims.get('resource_access', {}).get(
+            configuration.keycloak.CLIENT_ID,
+            {},
+        )
+        return (
+            role in claims.get('realm_access', {}).get('roles', [])
+            or role in client.get('roles', [])
+            or role in claims.get('roles', [])
+        )

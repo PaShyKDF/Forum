@@ -2,7 +2,10 @@
 
 import uuid
 
+from fastapi import HTTPException
+
 from forum.domain.models import User
+from forum.service_layer.token_verifier import verify_token
 
 
 DELETED_USER_DISPLAY_NAME = 'Пользователь удален'
@@ -78,7 +81,7 @@ def anonymize_user(user: User) -> None:
     user.is_guest = False
 
 
-def admin_uid_from_request_token(
+async def admin_uid_from_request_token(
     token: str | None,
 ) -> uuid.UUID | None:
     """
@@ -92,18 +95,11 @@ def admin_uid_from_request_token(
     """
     if not token:
         return None
-    from forum.service_layer.keycloak_client import (
-        KeycloakClient,
-    )
-
     try:
-        payload = KeycloakClient.decode_token_payload(token)
-    except Exception:
-        return None
-    sub = payload.get('sub')
-    if not sub:
+        claims = await verify_token(token)
+    except HTTPException:
         return None
     try:
-        return uuid.UUID(str(sub))
+        return uuid.UUID(claims['sub'])
     except ValueError:
         return None

@@ -233,7 +233,7 @@ export const forumApi = {
       views: topic.views_count ?? null,
       canManage: Boolean(topic.can_manage),
       canEditTitle: Boolean(topic.can_edit_title),
-      postEditWindowHours: topic.post_edit_window_hours ?? 24,
+      postEditWindowHours: topic.post_edit_window_hours ?? 168,
       topicEditWindowHours:
         topic.topic_edit_window_hours ?? 24,
       posts: mapPaginatedPosts(topic.posts || {}),
@@ -320,6 +320,10 @@ export const forumApi = {
       }),
     });
     return mapPost(post);
+  },
+
+  async deletePost(postId) {
+    return request(`/api/posts/${postId}`, { method: 'DELETE' });
   },
 
   async search(q, categoryId) {

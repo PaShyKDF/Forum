@@ -125,7 +125,7 @@ class UserAdmin(BaseModelView, model=User):
                 detail='Пользователь не найден',
             ) from exc
 
-        admin_uid = admin_uid_from_request_token(
+        admin_uid = await admin_uid_from_request_token(
             request.cookies.get('access_token'),
         )
         if admin_uid is not None and admin_uid == user_uid:

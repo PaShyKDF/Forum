@@ -134,9 +134,10 @@ class EditWindowExpiredError(DomainError):
 
     def __init__(self, hours: int):
         self.hours = hours
+        period = f'{hours} ч.' if hours % 24 else f'{hours // 24} дн.'
         super().__init__(
-            f'Редактирование доступно только '
-            f'в течение {hours} ч. после публикации',
+            f'Изменение доступно только '
+            f'в течение {period} после публикации',
             'EDIT_WINDOW_EXPIRED',
         )
 

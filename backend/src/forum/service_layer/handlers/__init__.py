@@ -37,6 +37,7 @@ from forum.service_layer.handlers.notifications import (
 from forum.service_layer.handlers.posts import (
     handle_create_reply_command,
     handle_create_topic_post_command,
+    handle_delete_post_command,
     handle_get_post_replies_command,
     handle_get_last_post_location_command,
     handle_get_topic_posts_command,
@@ -152,6 +153,7 @@ def get_command_handlers() -> dict[
             handle_create_reply_command
         ),
         commands.UpdatePostCommand: handle_update_post_command,
+        commands.DeletePostCommand: handle_delete_post_command,
         commands.GetCurrentUserProfileCommand: (
             handle_get_current_user_profile_command
         ),

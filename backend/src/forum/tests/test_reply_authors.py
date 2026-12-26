@@ -51,6 +51,7 @@ async def test_handler_asks_authors_only_for_posts_with_replies():
     page = await _paginated_posts(
         uow, [_post(1, anna), _post(2, anna)],
         page=1, page_size=20, total=2, current_user_uid=None,
+        is_admin=False,
     )
     uow.post_repository.get_reply_authors.assert_awaited_once_with([1])
     assert [a.display_name for a in page.items[0].reply_authors] == ['Анна']

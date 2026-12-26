@@ -72,6 +72,7 @@ const POST_ICONS = {
   quote: '<path d="M10 11H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v6a5 5 0 0 1-4 5"/><path d="M19 11h-4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v6a5 5 0 0 1-4 5"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
 };
 
 // Стабильный оттенок по uid: один человек — один цвет во всех списках и ветках.
@@ -335,7 +336,7 @@ export const postCardTemplate = (post, { depth = 0, topicAuthorUid = null } = {}
             : ''
         }
         <span class="post__tools">
-          ${post.canEdit ? postAction('edit-post', 'edit', 'Редактировать') : ''}
+          ${post.canEdit ? postAction('edit-post', 'edit', 'Редактировать') + postAction('delete-post', 'trash', 'Удалить') : ''}
           ${postAction('copy-post-link', 'link', 'Скопировать ссылку на сообщение')}
           ${postAction('quote-post', 'quote', 'Цитировать')}
           ${isRoot ? postAction('reply-to', 'reply', 'Ответить') : ''}
@@ -455,7 +456,7 @@ function categoryTopicsBlock(category, { isAuthenticated = false, isAdmin = fals
     : '';
   const editIcon = isAdmin ? titleEditIconMarkup('open-edit-category-title') : '';
   const deleteButton = isAdmin
-    ? `<button type="button" class="topic-section__tool topic-section__tool--danger" data-action="delete-category" aria-label="Удалить категорию «${escapeHtml(category.title)}»" title="Удалить категорию">${svgIcon('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>')}</button>`
+    ? `<button type="button" class="topic-section__tool topic-section__tool--danger" data-action="delete-category" aria-label="Удалить категорию «${escapeHtml(category.title)}»" title="Удалить категорию">${svgIcon(POST_ICONS.trash)}</button>`
     : '';
   const editForm = isAdmin
     ? titleEditFormMarkup({
