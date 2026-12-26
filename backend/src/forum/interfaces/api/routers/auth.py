@@ -1,6 +1,5 @@
 """OIDC auth: старт входа, callback, сессия, logout."""
 
-import json
 import logging
 
 from fastapi import (
@@ -32,7 +31,7 @@ from forum.service_layer.auth_cookies import (
 )
 from forum.service_layer.auth_dep import (
     get_keycloak_client,
-    token_is_admin,
+    read_session_tokens,
 )
 from forum.service_layer.client_ip import resolve_client_ip
 from forum.service_layer.handlers.auth import (
@@ -173,7 +172,6 @@ def _denied_login_logout_redirect(
 
 async def _persist_user_from_tokens(
     *,
-    keycloak: KeycloakClient,
     access_token: str,
     id_token: str | None,
     message_bus: MessageBus,
@@ -183,12 +181,10 @@ async def _persist_user_from_tokens(
     """
     Upsert пользователя в БД по claims Keycloak.
 
-    Предпочитает claims id_token (без лишнего HTTP);
-    иначе userinfo по access_token. Затем EnsureUserCommand
-    через MessageBus. anon_id — cookie гостя для merge.
+    Профиль берёт из id_token, без него — из access_token;
+    оба проверяются. Затем EnsureUserCommand через MessageBus.
 
     Args:
-        keycloak: клиент Keycloak (userinfo при нужде).
         access_token: JWT доступа.
         id_token: OIDC id_token или None.
         message_bus: Depends MessageBus.
@@ -199,32 +195,19 @@ async def _persist_user_from_tokens(
         UserResponse с флагом is_admin по роли токена.
 
     Raises:
-        HTTPException: 401 при невалидных claims.
+        HTTPException: 401 при недействительном токене.
     """
-    try:
-        if id_token:
-            user_info = (
-                KeycloakClient.user_info_from_id_token(
-                    id_token,
-                )
-            )
-        else:
-            user_info = await keycloak.get_user_info(
-                access_token,
-            )
-    except (ValueError, json.JSONDecodeError) as e:
-        raise HTTPException(
-            status_code=401,
-            detail=f'Invalid token claims: {e}',
-        ) from e
-
+    user_info, is_admin = await read_session_tokens(
+        access_token,
+        id_token,
+    )
     command = ensure_user_command_from_keycloak(
         user_info,
         anon_id=anon_id,
         client_ip=client_ip,
     )
     user = await message_bus.handle(command)
-    user.is_admin = token_is_admin(access_token)
+    user.is_admin = is_admin
     return user
 
 
@@ -299,18 +282,9 @@ async def auth_me(
             status_code=401,
             detail='Не авторизован',
         )
-    id_token = request.cookies.get('id_token')
-    if id_token and KeycloakClient.is_token_expired(
-        id_token,
-    ):
-        # После refresh request.cookies ещё старые;
-        # берём профиль по новому access_token.
-        id_token = None
-
     user = await _persist_user_from_tokens(
-        keycloak=keycloak,
         access_token=access_token,
-        id_token=id_token,
+        id_token=request.cookies.get('id_token'),
         message_bus=message_bus,
         anon_id=read_anon_id(request),
         client_ip=await resolve_client_ip(request),
@@ -395,7 +369,6 @@ async def login_callback(
 
         try:
             user = await _persist_user_from_tokens(
-                keycloak=keycloak,
                 access_token=access_token,
                 id_token=id_token,
                 message_bus=message_bus,
@@ -420,16 +393,12 @@ async def login_callback(
                 id_token=id_token,
             )
 
-        required_role = configuration.admin.required_role
-        has_admin = KeycloakClient.has_role(
-            access_token,
-            required_role,
-        )
+        has_admin = user.is_admin
         if state == ADMIN_OAUTH_STATE and not has_admin:
             logger.warning(
                 'User %s без роли %s пытался войти в admin',
                 user.uid,
-                required_role,
+                configuration.admin.required_role,
             )
 
         next_path = sanitize_post_login_next(

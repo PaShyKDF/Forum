@@ -6,6 +6,7 @@ from fastapi import HTTPException, Request, Response
 
 from forum.config import configuration
 from forum.service_layer.keycloak_client import KeycloakClient
+from forum.service_layer.token_verifier import verify_token
 
 
 logger = logging.getLogger(__name__)
@@ -244,9 +245,10 @@ async def refresh_session_if_needed(
     Возвращает валидный access_token, при необходимости
     обновляя сессию через refresh_token.
 
-    Если access ещё жив — возвращает его. Если истёк
-    (или отсутствует), а refresh есть — обменивает токены
-    и обновляет cookies. При ошибке refresh чистит cookies.
+    Если access действителен — возвращает его. Если нет
+    (истёк, отсутствует, не прошёл проверку), а refresh есть —
+    обменивает токены и обновляет cookies. При ошибке refresh
+    чистит cookies.
 
     Args:
         request: HTTP-запрос с auth-cookies.
@@ -259,10 +261,14 @@ async def refresh_session_if_needed(
     access_token = request.cookies.get('access_token')
     refresh_token = request.cookies.get('refresh_token')
 
-    if access_token and not KeycloakClient.is_token_expired(
-        access_token,
-    ):
-        return access_token
+    if access_token:
+        try:
+            await verify_token(access_token)
+            return access_token
+        except HTTPException as exc:
+            if exc.status_code == 503:
+                # Keycloak недоступен: пока гость, но cookies не трогаем
+                return None
 
     if not refresh_token:
         if access_token:

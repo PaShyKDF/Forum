@@ -1,5 +1,6 @@
 """SQLAdmin: русские кнопки и вход через Keycloak."""
 
+from contextlib import suppress
 from typing import Any
 
 from sqladmin import Admin
@@ -14,6 +15,7 @@ from forum.config import configuration
 from forum.interfaces.admin.auth import ADMIN_OAUTH_STATE
 from forum.service_layer.auth_cookies import clear_auth_cookies
 from forum.service_layer.keycloak_client import KeycloakClient
+from forum.service_layer.token_verifier import verify_token
 
 
 class RuAdmin(Admin):
@@ -129,11 +131,13 @@ class RuAdmin(Admin):
             )
 
         token = request.cookies.get('access_token')
-        if (
-            token
-            and not KeycloakClient.is_token_expired(token)
-        ):
-            if KeycloakClient.has_role(token, required_role):
+        claims = None
+        if token:
+            # Негодный токен — просто отправляем на вход в Keycloak
+            with suppress(HTTPException):
+                claims = await verify_token(token)
+        if claims:
+            if KeycloakClient.has_role(claims, required_role):
                 return RedirectResponse(
                     request.url_for('admin:index'),
                     status_code=302,
