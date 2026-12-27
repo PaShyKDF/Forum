@@ -1,19 +1,27 @@
-# Keycloak SPI: согласие с правилами при регистрации
+# Keycloak SPI: проверки при регистрации
 
-Серверная проверка галочки на форме регистрации.
-Без поля `termsAccepted` Keycloak отклоняет создание аккаунта,
+**Согласие с правилами.** Без поля `termsAccepted` Keycloak отклоняет создание аккаунта,
 даже если в HTML убрать `required`.
+
+**Логин.** 3–20 символов: латиница, цифры, `_` и `-`, первой
+идёт буква. Служебные (`admin`, `moderator`, `author`…) и обидные
+слова запрещены, в том числе с искажениями (`adm1n`, `a_d_m_i_n`).
+Список слов общий с форумом:
+`backend/src/forum/service_layer/forbidden_names.txt`. Форум
+проверяет по нему отображаемое имя.
 
 ## Состав
 
 - `forum-registration-terms/` — исходники FormAction SPI
-  (`registration-terms-and-conditions`)
+  (`registration-terms-and-conditions`,
+  `registration-username-rules`)
 - `providers/forum-registration-terms.jar` — собранный провайдер
   (монтируется в контейнер Keycloak)
-- `scripts/enable-registration-terms.sh` — включает шаг в
+- `scripts/enable-registration.py` — включает шаги в
   Authentication flow realm `Forum`
+- `scripts/build.sh` — собирает jar
 
-## Как это работает
+## Как работает согласие
 
 1. SPI регистрирует FormAction `registration-terms-and-conditions`.
 2. В registration form flow шаг должен быть **REQUIRED**.
@@ -36,29 +44,28 @@ JAR уже монтируется через `docker-compose.yaml`:
 docker compose up -d --force-recreate keycloak
 ```
 
-Включите шаг в flow (нужен admin Keycloak):
+Включите проверки (нужен admin Keycloak, его данные берутся из
+`.env`; повторный запуск безопасен):
 
 ```bash
-chmod +x keycloak-spi/scripts/enable-registration-terms.sh
-./keycloak-spi/scripts/enable-registration-terms.sh
+./keycloak-spi/scripts/enable-registration.py usernames
+./keycloak-spi/scripts/enable-registration.py terms
 ```
 
-Или вручную в Admin Console:
+Встроенный flow Keycloak менять не даёт, поэтому скрипт делает
+копию `forum registration` и назначает её для регистрации.
+`usernames` также отключает «Email as username» и смену логина;
+вход по почте остаётся.
 
-1. Realm **Forum** → Authentication → Flows → **registration**
-2. Откройте **registration form**
-3. Add step / Add execution → **Terms and conditions**
-4. Requirement = **REQUIRED**
+## Новые запрещённые слова
 
-## Сборка JAR (опционально)
+1. Добавьте строку в `forbidden_names.txt`, пример — в
+   `backend/src/forum/tests/forbidden_logins.txt`.
+2. Соберите jar: `./keycloak-spi/scripts/build.sh`
+   (нужен только Docker, примеры проверяются при сборке).
+3. Перезапустите Keycloak.
 
-Нужен Maven и JDK 11+:
-
-```bash
-cd keycloak-spi/forum-registration-terms
-mvn -q package
-cp target/forum-registration-terms.jar ../providers/
-```
+Если забыть про jar, упадёт тест `test_keycloak_jar_has_same_list`.
 
 ## Тема
 

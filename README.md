@@ -189,5 +189,5 @@ realm и пользователи переживают рестарт конте
 ## Дополнительно
 
 - Backend: [backend/README.md](backend/README.md)
-- Согласие на регистрации (Keycloak SPI):
+- Логин и согласие на регистрации (Keycloak SPI):
   [keycloak-spi/README.md](keycloak-spi/README.md)

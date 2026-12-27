@@ -33,6 +33,19 @@ def make_initials(display_name: str) -> str:
     return '??'
 
 
+def generated_username(uid: uuid.UUID) -> str:
+    """
+    Логин для аккаунта, у которого вместо логина почта.
+
+    Args:
+        uid: Keycloak sub.
+
+    Returns:
+        user- и начало uid.
+    """
+    return f'user-{uid.hex[:12]}'
+
+
 def ensure_user_command_from_keycloak(
     user_info: dict,
     *,
@@ -42,8 +55,9 @@ def ensure_user_command_from_keycloak(
     """
     Маппит Keycloak userinfo/JWT claims в EnsureUserCommand.
 
-    sub → uid; preferred_username/email/sub → username;
-    name или username → display_name; picture → avatar_url.
+    sub → uid; preferred_username → username и display_name
+    (у старых аккаунтов там почта: вместо неё user-…);
+    picture → avatar_url.
 
     Args:
         user_info: Словарь claims (sub обязателен).
@@ -60,21 +74,19 @@ def ensure_user_command_from_keycloak(
     if not sub:
         raise ValueError('ID пользователя не найден')
 
-    username = (
-        user_info.get('preferred_username')
-        or user_info.get('email')
-        or str(sub)
-    )
-    display_name = user_info.get('name') or username
+    uid = uuid.UUID(str(sub))
+    username = user_info.get('preferred_username')
+    if not username or '@' in username:
+        username = generated_username(uid)
 
     return commands.EnsureUserCommand(
-        uid=uuid.UUID(str(sub)),
+        uid=uid,
         username=username,
         email=user_info.get('email'),
         email_verified=bool(
             user_info.get('email_verified', False),
         ),
-        display_name=display_name,
+        display_name=username,
         avatar_url=user_info.get('picture'),
         anon_id=anon_id,
         client_ip=client_ip,
