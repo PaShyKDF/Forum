@@ -1,0 +1,107 @@
+# Запрещённые слова для логинов и отображаемых имён.
+# Один список на форум (forbidden_names.py) и Keycloak (копия внутри jar,
+# после правки пересоберите: keycloak-spi/README.md).
+#
+# Строка = регулярное выражение. Имя перед проверкой уже упрощено:
+# строчные буквы без цифр и знаков, слова через пробел, й → и, ё → е.
+# \b = граница слова, ^...$ = имя целиком.
+
+# --- Служебные ---
+\badmin|admin\b
+\badm\b
+\bmoderator|moderators?\b
+\bmoder\b
+^mods?$
+\bauthors?\b
+\bavtor\b
+\bsupport\b
+\bhelpdesk\b
+\bsystem\b
+\bsysop\b
+\broot\b
+\bsuperuser\b
+\bforum\b
+\bofficial\b
+\bstaff\b
+\bwebmaster\b
+\bpostmaster\b
+\bhostmaster\b
+\bkeycloak\b
+\bguest\b
+\bdeleted\b
+\buser\b
+\banonymous\b
+^(help|info|service|security|team|owner|founder|editor|operator|bot|noreply|null|undefined|api|test)$
+\bадмин|админ\b
+\bмодератор|модератор\b
+\bмодер\b
+\bавтор\b
+\bтех ?поддержк|\bподдержк[аи]\b
+\bсистема\b
+\bфорум\b
+\bгость\b
+\bудален(ныи)?\b
+\bпользователь\b
+\bофициальныи\b
+^(редакция|редактор|владелец|основатель|сотрудник|бот)$
+
+# --- Обидные: кириллица ---
+(?<!стра)(?<!пси)(?<!пло)(?<!брю)ху[иеяю]
+пизд
+бляд|\bблят|\bбля\b
+\b(за|на|по|про|пере|до|вы|у|отъ|разъ|долбо|долба|въ|съ|объ)?еб(а|у(?!рг)|л|н|о|ы|и|е|\b)
+мудак|мудил|мудозвон
+пидор|пидар|\bпидр
+\bпедик
+гандон|гондон
+залуп
+шлюх|\bшалав
+\bсу[кч]к?[аи]\b
+\bмразь\b
+\bублюд
+\bурод\b
+\bдебил
+\bчмо\b
+\bжоп
+говн
+\bсрат|\bзасран
+\bдроч
+\bманда\b
+\bниггер
+\bжид\b
+\bхач\b
+гитлер
+\bнацист|\bфашист
+
+# --- Обидные: транслит и английский ---
+\bh[uy]+[iy]\b|\bhu[jy]|\b(na|po)hu[iy]
+pizd
+bly?ad\b|\bbly?at
+\b(za|na|po|pro|do|vy|dolbo|dolba)?eb(at|an|al|lan|uch)
+mudak|mudil
+pid[oa]r
+gandon|gondon
+zalup
+shlu[hx]
+\bsu[ck]h?ka\b|\bsuka\b
+\bgovn
+fuck|\bfuk(er|in)
+\bshit|shit\b
+bitch
+(?<!s)cunt
+\bcocks?\b|cocksuck
+dickhead
+\bass\b|\bassholes?|asshole
+\bwhore
+\bsluts?\b
+puss(y|ies)\b
+penis|vagina|\bdildo
+\bporn
+(?<!s)nigg(er|a)
+faggot|\bfag\b
+\bretard
+\brapist
+\bcum\b
+\btwat
+\bwank
+hitler|\bnazis?\b

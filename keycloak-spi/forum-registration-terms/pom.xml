@@ -39,6 +39,18 @@
 
   <build>
     <finalName>forum-registration-terms</finalName>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+      </resource>
+      <!-- Общий с форумом список запрещённых слов -->
+      <resource>
+        <directory>../../backend/src/forum/service_layer</directory>
+        <includes>
+          <include>forbidden_names.txt</include>
+        </includes>
+      </resource>
+    </resources>
     <plugins>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>

@@ -13,6 +13,7 @@ from forum.service_layer.assemblers import (
     build_public_user_profile_response,
     build_user_profile_response,
 )
+from forum.service_layer.forbidden_names import is_forbidden_name
 from forum.service_layer.handlers.auth import make_initials
 
 
@@ -96,7 +97,7 @@ async def handle_update_user_profile_command(
         UserProfileResponse после сохранения.
 
     Raises:
-        DomainError: Если никнейм пустой.
+        DomainError: Если никнейм пустой или запрещён.
         EntityNotFoundError: Если пользователь не найден.
     """
     display_name = command.display_name.strip()
@@ -104,6 +105,18 @@ async def handle_update_user_profile_command(
         raise DomainError(
             'Никнейм не может быть пустым',
             'EMPTY_DISPLAY_NAME',
+        )
+
+    current = await uow.user_repository.get_by_id(command.user_uid)
+    if current is None:
+        raise EntityNotFoundError('User', command.user_uid)
+    # Форма шлёт имя и при смене фото: старое имя не проверяем
+    if display_name != current.display_name and is_forbidden_name(
+        display_name,
+    ):
+        raise DomainError(
+            'Этот никнейм нельзя использовать',
+            'FORBIDDEN_DISPLAY_NAME',
         )
 
     user = await uow.user_repository.update_display_name(

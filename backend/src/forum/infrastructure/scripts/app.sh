@@ -26,6 +26,9 @@ echo "Миграции применены!"
 echo "Проверка, что есть хотя бы одна категория..."
 python -m forum.infrastructure.scripts.ensure_default_category
 
+echo "Замена почты в логинах..."
+python -m forum.infrastructure.scripts.replace_email_usernames
+
 if [[ "${FORUM_MODE}" == "PROD" ]]; then
     echo "Запуск в PRODUCTION режиме..."
     gunicorn forum.entrypoint.fastapi_app:app \

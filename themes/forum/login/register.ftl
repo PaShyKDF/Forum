@@ -67,8 +67,11 @@
                     <div class="${properties.kcInputWrapperClass!}">
                         <input type="text" id="username" class="${properties.kcInputClass!}" name="username"
                                value="${(register.formData.username!'')}" autocomplete="username"
+                               aria-describedby="username-hint"
                                aria-invalid="<#if messagesPerField.existsError('username')>true</#if>"
                         />
+
+                        <small id="username-hint">${msg("usernameHint")}</small>
 
                         <#if messagesPerField.existsError('username')>
                             <span id="input-error-username" class="${properties.kcInputErrorMessageClass!}" aria-live="polite">
