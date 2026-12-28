@@ -140,6 +140,8 @@ services:
       KC_HOSTNAME_STRICT_HTTPS: 'false'
       KC_HTTP_ENABLED: 'true'
       KC_PROXY: edge
+      # Ссылки на форум в теме входа
+      FORUM_FRONTEND_URL: ${FORUM_FRONTEND_URL}
       KEYCLOAK_ADMIN: ${FORUM_KC_ADMIN_LOGIN}
       KEYCLOAK_ADMIN_PASSWORD: ${FORUM_KC_ADMIN_PASSWORD}
     volumes:
