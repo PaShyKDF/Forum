@@ -95,3 +95,6 @@ backend/src/forum/infrastructure/database/migrations/versions/*
 
 # Граф кода graphify — локальный, пересобирается командой graphify update .
 graphify-out/
+
+# Заметки и документы
+docs/
