@@ -198,8 +198,8 @@ export const forumApi = {
         feed.popular_topics || [],
         feed.categories || [],
       ),
-      communityMembersCount: feed.community_members_count ?? 0,
-      todayActiveMembersCount: feed.today_active_members_count ?? 0,
+      communityMembersCount: feed.community_members_count ?? null,
+      todayActiveMembersCount: feed.today_active_members_count ?? null,
     };
   },
 

@@ -203,11 +203,15 @@ async def handle_get_home_feed_command(
         popular_topics=popular,
         community_members_count=(
             await uow.user_repository.count_active_users()
+            if command.is_admin
+            else None
         ),
         today_active_members_count=(
             await uow.user_repository.count_active_since(
                 moscow_today_start_utc(),
             )
+            if command.is_admin
+            else None
         ),
     )
 

@@ -99,7 +99,6 @@ async def test_category_topics_sorted_by_views(run_feed):
     )
     feed = await run_feed(uow)
     assert [t.id for t in feed.categories[0].topics] == [2, 3, 1]
-    assert feed.community_members_count == 10
 
 
 @pytest.mark.asyncio
@@ -157,6 +156,17 @@ async def test_hidden_topic_only_for_admin(run_feed):
     assert [t.id for t in user_feed.popular_topics] == [1]
     admin_feed = await run_feed(_make_uow(**data), is_admin=True)
     assert {t.id for t in admin_feed.popular_topics} == {1, 2}
+
+
+@pytest.mark.asyncio
+async def test_member_counts_only_for_admin(run_feed):
+    data = dict(categories=[], topics=[])
+    user_feed = await run_feed(_make_uow(**data))
+    assert user_feed.community_members_count is None
+    assert user_feed.today_active_members_count is None
+    admin_feed = await run_feed(_make_uow(**data), is_admin=True)
+    assert admin_feed.community_members_count == 10
+    assert admin_feed.today_active_members_count == 2
 
 
 @pytest.mark.asyncio

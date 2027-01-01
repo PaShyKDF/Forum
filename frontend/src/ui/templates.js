@@ -499,9 +499,11 @@ function categoryTopicsBlock(category, { isAuthenticated = false, isAdmin = fals
 }
 
 const homeWelcome = (feed) => {
-  const members = format(feed.communityMembersCount ?? 0);
-  const todayActive = format(feed.todayActiveMembersCount ?? 0);
-  return `<section class="home-bar"><h1><span class="home-bar__hello">${HOME_WELCOME_TITLE}</span> <span class="home-bar__name">${HOME_FORUM_NAME}<span class="sr-only">.</span></span> <span class="home-bar__sub">${HOME_FORUM_SUBTITLE}</span></h1><p class="home-bar__text">${HOME_WELCOME_TEXT}</p><p class="home-bar__stats"><b>${members}</b> участников · <b>${todayActive}</b> сегодня</p></section>`;
+  // Сервер отдаёт эти числа только админу.
+  const stats = feed.communityMembersCount === null
+    ? ''
+    : `<p class="home-bar__stats"><b>${format(feed.communityMembersCount)}</b> участников · <b>${format(feed.todayActiveMembersCount ?? 0)}</b> сегодня</p>`;
+  return `<section class="home-bar"><h1><span class="home-bar__hello">${HOME_WELCOME_TITLE}</span> <span class="home-bar__name">${HOME_FORUM_NAME}<span class="sr-only">.</span></span> <span class="home-bar__sub">${HOME_FORUM_SUBTITLE}</span></h1><p class="home-bar__text">${HOME_WELCOME_TEXT}</p>${stats}</section>`;
 };
 
 // Главная: спец. категории (без подписи), спец. темы, затем популярные темы обычных категорий.

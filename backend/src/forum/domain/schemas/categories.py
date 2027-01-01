@@ -138,8 +138,16 @@ class HomeFeedResponse(BaseSchema):
         default_factory=list,
         description='Темы обычных категорий по просмотрам',
     )
-    community_members_count: int = Field(0, ge=0)
-    today_active_members_count: int = Field(0, ge=0)
+    community_members_count: int | None = Field(
+        None,
+        ge=0,
+        description='Участников всего: только админу',
+    )
+    today_active_members_count: int | None = Field(
+        None,
+        ge=0,
+        description='Заходили сегодня: только админу',
+    )
 
 
 class CreateCategoryRequest(BaseSchema):
