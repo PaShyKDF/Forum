@@ -14,6 +14,7 @@ from forum.adapters.repositories.topic_views import (
 from forum.domain.commands.topics import (
     RecordTopicViewCommand,
 )
+from forum.interfaces.api.routers.topics import get_topic_by_id
 from forum.service_layer.handlers.topics import (
     _viewer_key,
     handle_record_topic_view_command,
@@ -267,3 +268,27 @@ async def test_cleanup_retention_one_deletes_yesterday():
         )
 
     assert captured['before_date'] == date(2026, 10, 29)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ('is_admin', 'expected_views'),
+    [(True, 7), (False, 8)],
+)
+async def test_admin_view_is_not_counted(is_admin, expected_views):
+    bus = AsyncMock()
+    bus.handle.side_effect = [SimpleNamespace(views_count=7), True]
+
+    detail = await get_topic_by_id(
+        topic_id=5,
+        request=SimpleNamespace(headers={'user-agent': 'Mozilla/5.0'}),
+        response=None,
+        page=1,
+        page_size=None,
+        current_user=SimpleNamespace(uid=uuid.uuid4(), is_admin=is_admin),
+        message_bus=bus,
+    )
+
+    assert detail.views_count == expected_views
+    sent = [type(call.args[0]) for call in bus.handle.await_args_list]
+    assert (RecordTopicViewCommand in sent) is not is_admin

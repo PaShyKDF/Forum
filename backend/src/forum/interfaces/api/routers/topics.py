@@ -147,7 +147,8 @@ async def get_topic_by_id(
     Возвращает тему и страницу корневых сообщений.
 
     После проверки доступа считает просмотр
-    (1 зритель = 1 за московские сутки).
+    (1 зритель = 1 за московские сутки). Просмотры
+    админов и ботов не считаются.
 
     Args:
         topic_id: ID темы.
@@ -181,7 +182,7 @@ async def get_topic_by_id(
         raise_http_from_domain(error)
         raise
 
-    if not _is_bot_user_agent(
+    if not command.is_admin and not _is_bot_user_agent(
         request.headers.get('user-agent'),
     ):
         user_uid = (
